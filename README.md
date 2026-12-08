@@ -64,10 +64,19 @@ Many online NIBE guides quote F1145/F1245 ground-source register IDs (`43136`, `
 | `sensor` | **Supply Return Delta-T** | Live `BT2 - BT3` spread (°C) |
 | `sensor` | **Compressor Starts 24h** | Start counter, avg run time, defrost count & DHW cooling rate |
 | `sensor` | **Efficiency Score** | Overall 0–100% health & configuration score |
+| `sensor` | **Baseline Energy Change** | Weather-normalized % change (`kWh/HDD`) compared to Day-1 baseline |
 | `binary_sensor` | **Hardware Problem** / **Immersion Heater Active** | Instant fault & resistive heat alerting |
 | `switch` | **Smart Optimizer** / **Immersion Heater Guard** / **G12w & PV Thermal Shift** | Opt-in local automation (Master switch defaults **OFF** on install) |
 | `number` | **Bivalence Temperature** / **Cheap Window Offset Boost** / **Base Heat Offset S1** | Live tuning thresholds |
-| `button` | **Enable Core NIBE Entities** / **Export USB LOG.SET** | 1-click setup & USB file export |
+| `button` | **Enable Core NIBE Entities** / **Export USB LOG.SET** / **Save Baseline Snapshot** | 1-click setup, USB export & Before/After baseline freeze |
+
+---
+
+## Day-1 Baseline & Before/After Validation Workflow
+
+1. **Day 1 (Read-Only Baseline):** Leave **Smart Optimizer** `OFF`. Let `nibe_debug` collect 24 hours of untouched telemetry and cross-check your calculated thermal `kWh` against NIBE's internal Heat Meters right in the card's **Measurement Validation** panel.
+2. **Freeze Baseline & Enable Optimizations:** Click **Save Baseline (Day 1)** (or simply turn **Smart Optimizer** `ON` — `nibe_debug` automatically saves your Day-1 baseline the moment you toggle it on!).
+3. **Day 2+ Comparison:** Watch the **Baseline Energy Change** (`kWh_el / HDD`, `COP 24h`, `Carnot %`, `Immersion kWh`, `DHW kWh`, `G12w Off-Peak %`, `PLN/kWh_th`, and `Starts 24h`) table update live to prove the real-world impact of every change.
 
 ---
 

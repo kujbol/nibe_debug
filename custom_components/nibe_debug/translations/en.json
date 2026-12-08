@@ -93,7 +93,8 @@
       "thermal_output": { "name": "Thermal Heat Output" },
       "delta_t": { "name": "Supply Return Delta-T" },
       "compressor_starts_24h": { "name": "Compressor Starts 24h" },
-      "efficiency_score": { "name": "Efficiency Score" }
+      "efficiency_score": { "name": "Efficiency Score" },
+      "baseline_savings_pct": { "name": "Baseline Energy Change" }
     },
     "binary_sensor": {
       "hardware_problem": { "name": "Hardware Problem" },
@@ -111,7 +112,8 @@
     },
     "button": {
       "enable_core_nibe_entities": { "name": "Enable Core NIBE Entities" },
-      "export_usb_log_set": { "name": "Export USB LOG.SET" }
+      "export_usb_log_set": { "name": "Export USB LOG.SET" },
+      "save_baseline_snapshot": { "name": "Save Baseline Snapshot" }
     }
   }
 }

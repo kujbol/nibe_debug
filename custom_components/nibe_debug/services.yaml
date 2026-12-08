@@ -12,3 +12,11 @@ enable_recommended_entities:
 generate_log_set:
   name: Generate USB LOG.SET
   description: Generates the 20-slot LOG.SET file for BA-SVM 10-200 / VVM320 + EB101 and writes it to <config>/www/LOG.SET.
+
+save_baseline:
+  name: Save Baseline Snapshot
+  description: Freezes current 24h rolling metrics as the Day-1 Before/After baseline for weather-normalized comparison.
+
+clear_baseline:
+  name: Clear Baseline Snapshot
+  description: Clears the saved baseline snapshot so you can capture a fresh baseline window.

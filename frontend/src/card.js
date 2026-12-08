@@ -72,6 +72,19 @@ export class NibeDebugCard extends HTMLElement {
           this.render();
         } else if (action === "download-logset") {
           downloadLogSetFile(attrs.log_set_content || "");
+        } else if (action === "save-baseline") {
+          const entityId = el.getAttribute("data-entity");
+          if (this._hass) {
+            if (entityId) {
+              this._hass.callService("button", "press", { entity_id: entityId });
+            } else {
+              this._hass.callService("nibe_debug", "save_baseline", {});
+            }
+          }
+        } else if (action === "clear-baseline") {
+          if (this._hass) {
+            this._hass.callService("nibe_debug", "clear_baseline", {});
+          }
         } else if (action === "press") {
           const entityId = el.getAttribute("data-entity");
           if (entityId && this._hass) {
@@ -153,10 +166,12 @@ export class NibeDebugCard extends HTMLElement {
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
           <div class="kpi-val">${fmtNum(e24.heating_el_kwh, 1, "kWh")}</div>
+          ${e24.heating_share_pct != null ? `<div class="kpi-sub">${fmtNum(e24.heating_share_pct, 0, "%")}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
           <div class="kpi-val">${fmtNum(e24.dhw_el_kwh, 1, "kWh")}</div>
+          ${e24.dhw_share_pct != null ? `<div class="kpi-sub">${fmtNum(e24.dhw_share_pct, 0, "%")}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>

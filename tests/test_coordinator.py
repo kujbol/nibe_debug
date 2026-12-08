@@ -78,6 +78,20 @@ async def test_full_setup_entities_and_opt_in_optimizer(hass):
     opt_switch = hass.states.get("switch.nibe_debug_smart_optimizer")
     assert opt_switch.state == "off"
 
+    # Seed some 24h energy so auto-baseline trigger captures Day-1 snapshot when optimizer turns ON
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    coordinator.accumulators.heating_el_kwh = 4.0
+    coordinator.accumulators.dhw_el_kwh = 1.0
+    coordinator.accumulators.heating_th_kwh = 15.0
+    coordinator.accumulators.dhw_th_kwh = 3.0
+    coordinator.accumulators.hdd_accumulated = 5.0
+    await coordinator._async_evaluate_and_publish(run_optimizer=False)
+
+    summary = hass.states.get("sensor.nibe_debug_diagnostic_summary")
+    assert summary.attributes["extra_metrics"]["heating_share_pct"] == 80.0
+    assert summary.attributes["extra_metrics"]["dhw_share_pct"] == 20.0
+    assert summary.attributes["calibration"]["power_source"] == "eb101_current"
+
     # Register mock number/select service handlers and toggle smart_optimizer ON
     number_calls = []
     select_calls = []
@@ -98,6 +112,27 @@ async def test_full_setup_entities_and_opt_in_optimizer(hass):
         blocking=True,
     )
     await hass.async_block_till_done()
+
+    # Auto-baseline captured when Smart Optimizer turned ON
+    assert coordinator.baseline_snapshot is not None
+    assert coordinator.baseline_snapshot["trigger"] == "auto_optimizer_on"
+    savings_sensor = hass.states.get("sensor.nibe_debug_baseline_energy_change")
+    assert savings_sensor is not None
+    assert float(savings_sensor.state) == 0.0
+
+    # Manual baseline button & clear_baseline service
+    await hass.services.async_call(
+        "button",
+        "press",
+        {"entity_id": "button.nibe_debug_save_baseline_snapshot"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+    assert coordinator.baseline_snapshot["trigger"] == "manual"
+
+    await hass.services.async_call(DOMAIN, "clear_baseline", {}, blocking=True)
+    await hass.async_block_till_done()
+    assert coordinator.baseline_snapshot is None
 
     # At +2.5 C (> -7.0 C bivalence), immersion guard writes 0.0 to 47212!
     assert any(c["entity_id"] == n_max_add.entity_id and c["value"] == 0.0 for c in number_calls)

@@ -29,9 +29,22 @@ describe("Frontend Card - NibeDebugCard", () => {
           attributes: {
             health_score: 82,
             live: { mode: "space_heating", bt1_outdoor: 2.1, cpr_freq: 40, degree_minutes: -110, cop: 3.85, delta_t: 5.2, bf1_flow: 16.4, bt14_hot_gas: 65.0 },
-            energy_24h: { cop_24h: 3.72, heating_el_kwh: 11.4, dhw_el_kwh: 3.2, immersion_el_kwh: 0.0, cost_pln: 11.2 },
+            energy_24h: { cop_24h: 3.72, heating_el_kwh: 11.4, dhw_el_kwh: 3.2, heating_share_pct: 78.1, dhw_share_pct: 21.9, immersion_el_kwh: 0.0, cost_pln: 11.2, sample_hours: 24.0 },
             cycles_24h: { starts_24h: 6, avg_run_min_24h: 120, defrosts_24h: 2, defrost_time_pct_24h: 1.5 },
             extra_metrics: { carnot_efficiency_pct: 47.5, evaporator_depression: 4.1, dhw_decay_c_per_h: 0.45, cheap_share_pct: 68.0, cost_per_kwh_th: 0.21 },
+            calibration: { status: "calibrated", agreement_pct: 96.5, nibe_hm_th_kwh: 56.0, calculated_th_kwh: 54.0, power_source: "eb101_current", flow_sensor_ok: true },
+            baseline_comparison: {
+              captured_at: "2026-12-09T08:00:00+01:00",
+              baseline_outdoor_c: 2.0,
+              current_outdoor_c: 1.0,
+              baseline_sample_hours: 24.0,
+              current_sample_hours: 24.0,
+              headline_savings_pct: 18.5,
+              metrics: {
+                el_kwh_per_hdd: { key: "el_kwh_per_hdd", baseline: 1.2, current: 0.98, delta: -0.22, pct_change: -18.3, improved: true },
+                cop_24h: { key: "cop_24h", baseline: 3.1, current: 3.72, delta: 0.62, pct_change: 20.0, improved: true },
+              },
+            },
             telemetry_readiness: { log_set_enabled: 20, log_set_total: 20, total_enabled_entities: 31, bus_saturated: false },
             recommendations: [
               { severity: "warning", menu_ref: "Menu 4.9.2", register: 47376, title_en: "Test EN", title_pl: "Obniż próg grzałki", detail_en: "EN", detail_pl: "Ustaw -7°C" },
@@ -48,6 +61,9 @@ describe("Frontend Card - NibeDebugCard", () => {
     const html = card.shadowRoot.innerHTML;
     assert.ok(html.includes("Chwilowe COP"));
     assert.ok(html.includes("3.85"));
+    assert.ok(html.includes("78 %"));
+    assert.ok(html.includes("Walidacja pomiaru"));
+    assert.ok(html.includes("-18.5%"));
     assert.ok(html.includes("Obniż próg grzałki"));
     assert.ok(html.includes("Pobierz LOG.SET"));
     assert.strictEqual(card.getCardSize(), 8);

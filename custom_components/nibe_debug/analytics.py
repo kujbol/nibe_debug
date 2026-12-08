@@ -731,6 +731,32 @@ def generate_recommendations(
             "estimated_saving_pct": 8,
         })
 
+    # 11. Excessive daily DHW consumption (> 6.0 kWh_el in 24h)
+    dhw_kwh_24h = energy_24h.get("dhw_el_kwh") or 0.0
+    if dhw_kwh_24h > 6.0:
+        dhw_share = energy_24h.get("dhw_share_pct")
+        share_en = f" ({dhw_share:.0f}% of total)" if dhw_share is not None else ""
+        share_pl = f" ({dhw_share:.0f}% całości)" if dhw_share is not None else ""
+        recs.append({
+            "id": "dhw_excessive_daily_kwh",
+            "severity": "warning",
+            "category": "dhw",
+            "title_en": f"High daily DHW energy usage ({dhw_kwh_24h:.1f} kWh/24h)",
+            "title_pl": f"Wysokie dobowe zużycie energii na CWU ({dhw_kwh_24h:.1f} kWh/24h)",
+            "detail_en": (
+                f"Hot water used {dhw_kwh_24h:.1f} kWh{share_en} vs typical 2.5–4.5 kWh/day. "
+                "Switch from Luxury to Normal/Economy and schedule HWC recirculation pump."
+            ),
+            "detail_pl": (
+                f"Podgrzew CWU pobrał {dhw_kwh_24h:.1f} kWh{share_pl} (typowo 2,5–4,5 kWh/dzień). "
+                "Przełącz tryb z Luksus na Normal/Ekonomiczny i ogranicz czas pompy cyrkulacji CWU."
+            ),
+            "menu_ref": "Menu 2.2 / 2.9.2",
+            "register": 47041,
+            "suggested_value": "Normal / Economy + HWC schedule",
+            "estimated_saving_pct": 12,
+        })
+
     return recs
 
 
@@ -896,6 +922,86 @@ def compute_health_score(
     if any(r["severity"] in ("critical", "warning") for r in recommendations):
         return score, "attention"
     return score, "optimal"
+
+
+_BASELINE_METRIC_RULES: tuple[tuple[str, bool], ...] = (
+    # (key, higher_is_better)
+    ("el_kwh_per_hdd", False),
+    ("cop_24h", True),
+    ("avg_carnot_efficiency_pct", True),
+    ("immersion_el_kwh", False),
+    ("dhw_el_kwh", False),
+    ("cheap_share_pct", True),
+    ("cost_per_kwh_th", False),
+    ("starts_24h", False),
+)
+
+
+def compute_baseline_comparison(
+    baseline: dict[str, Any] | None,
+    current: dict[str, Any],
+) -> dict[str, Any] | None:
+    """Compare current 24h metrics against a frozen baseline snapshot."""
+    if not baseline or not isinstance(baseline, dict):
+        return None
+
+    metrics_out: dict[str, dict[str, Any]] = {}
+    for key, higher_is_better in _BASELINE_METRIC_RULES:
+        b_raw = baseline.get(key)
+        c_raw = current.get(key)
+        b_val = float(b_raw) if isinstance(b_raw, (int, float)) else None
+        c_val = float(c_raw) if isinstance(c_raw, (int, float)) else None
+
+        delta: float | None = None
+        pct_change: float | None = None
+        improved: bool | None = None
+
+        if b_val is not None and c_val is not None:
+            delta = round(c_val - b_val, 3)
+            if abs(b_val) > 1e-6:
+                pct_change = round(((c_val - b_val) / abs(b_val)) * 100.0, 1)
+            if abs(delta) > 1e-4:
+                improved = (delta > 0) if higher_is_better else (delta < 0)
+
+        metrics_out[key] = {
+            "key": key,
+            "baseline": round(b_val, 3) if b_val is not None else None,
+            "current": round(c_val, 3) if c_val is not None else None,
+            "delta": delta,
+            "pct_change": pct_change,
+            "improved": improved,
+            "higher_is_better": higher_is_better,
+        }
+
+    # Headline savings %: positive = improvement/savings vs baseline
+    headline_savings_pct: float | None = None
+    hdd_m = metrics_out["el_kwh_per_hdd"]
+    cost_m = metrics_out["cost_per_kwh_th"]
+    cop_m = metrics_out["cop_24h"]
+
+    if hdd_m["baseline"] and hdd_m["baseline"] > 0 and hdd_m["current"] is not None:
+        headline_savings_pct = round(
+            ((hdd_m["baseline"] - hdd_m["current"]) / hdd_m["baseline"]) * 100.0, 1
+        )
+    elif cost_m["baseline"] and cost_m["baseline"] > 0 and cost_m["current"] is not None:
+        headline_savings_pct = round(
+            ((cost_m["baseline"] - cost_m["current"]) / cost_m["baseline"]) * 100.0, 1
+        )
+    elif cop_m["baseline"] and cop_m["baseline"] > 0 and cop_m["current"] is not None:
+        headline_savings_pct = round(
+            ((cop_m["current"] - cop_m["baseline"]) / cop_m["baseline"]) * 100.0, 1
+        )
+
+    return {
+        "captured_at": baseline.get("captured_at"),
+        "trigger": baseline.get("trigger", "manual"),
+        "baseline_sample_hours": baseline.get("sample_hours"),
+        "current_sample_hours": current.get("sample_hours"),
+        "baseline_outdoor_c": baseline.get("avg_outdoor_c"),
+        "current_outdoor_c": current.get("avg_outdoor_c"),
+        "headline_savings_pct": headline_savings_pct,
+        "metrics": metrics_out,
+    }
 
 
 def to_dict(obj: Any) -> dict[str, Any]:

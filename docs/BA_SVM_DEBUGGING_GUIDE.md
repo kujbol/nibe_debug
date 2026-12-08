@@ -41,8 +41,11 @@ Because BA-SVM units without external `BE1–BE3` current transformers report `0
 Add the first three entities directly to **Home Assistant → Settings → Dashboards → Energy → Individual devices** to track daily/monthly heating vs. DHW costs.
 
 ### Typical 200 m² Polish House Split (Heating Season)
-- **Space Heating**: ~75–85% of total kWh.
-- **Hot Tap Water (DHW)**: ~15–25% of total kWh (~2.5–4.5 kWh_el/day for a family of 3–4). If DHW exceeds **6–8 kWh_el/day**, inspect HWC recirculation pump runtime or 3-way valve `QN10`.
+- **Space Heating**: ~75–85% of total kWh (shown live as `%` share on the card's `CO 24h` tile).
+- **Hot Tap Water (DHW)**: ~15–25% of total kWh (~2.5–4.5 kWh_el/day for a family of 3–4). `nibe_debug` automatically raises a recommendation (`dhw_excessive_daily_kwh`) if daily DHW exceeds **6.0 kWh_el/24h**, and separately checks `BT7` decay (`> 1.2 °C/h`) and `QN10` valve bleed.
+
+### Validating Changes (Day-1 Baseline vs. Day-2+)
+Run Day 1 with `Smart Optimizer` **OFF** to establish your baseline, verify the **NIBE Heat Meter match (%)** in the card's Validation panel, then freeze the baseline via **Save Baseline (Day 1)** (or simply switch `Smart Optimizer` **ON**, which auto-saves the Day-1 snapshot). Compare weather-normalized **`kWh_el / HDD`** and **`24h COP`** after 24 hours.
 
 ---
 

@@ -25,6 +25,8 @@ PLATFORMS: list[Platform] = [
 
 SERVICE_ENABLE_ENTITIES = "enable_recommended_entities"
 SERVICE_GENERATE_LOG_SET = "generate_log_set"
+SERVICE_SAVE_BASELINE = "save_baseline"
+SERVICE_CLEAR_BASELINE = "clear_baseline"
 
 try:
     from homeassistant.components.http import StaticPathConfig
@@ -170,6 +172,24 @@ def _register_services(hass: HomeAssistant) -> None:
                     await coord.async_export_log_set_file()
 
         hass.services.async_register(DOMAIN, SERVICE_GENERATE_LOG_SET, _handle_generate_log_set)
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SAVE_BASELINE):
+
+        async def _handle_save_baseline(_call: ServiceCall) -> None:
+            for coord in hass.data.get(DOMAIN, {}).values():
+                if isinstance(coord, NibeDebugCoordinator):
+                    await coord.async_save_baseline(trigger="service")
+
+        hass.services.async_register(DOMAIN, SERVICE_SAVE_BASELINE, _handle_save_baseline)
+
+    if not hass.services.has_service(DOMAIN, SERVICE_CLEAR_BASELINE):
+
+        async def _handle_clear_baseline(_call: ServiceCall) -> None:
+            for coord in hass.data.get(DOMAIN, {}).values():
+                if isinstance(coord, NibeDebugCoordinator):
+                    await coord.async_clear_baseline()
+
+        hass.services.async_register(DOMAIN, SERVICE_CLEAR_BASELINE, _handle_clear_baseline)
 
 
 async def async_setup(hass: HomeAssistant, config: dict[str, Any]) -> bool:

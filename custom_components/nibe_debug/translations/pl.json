@@ -93,7 +93,8 @@
       "thermal_output": { "name": "Oddane ciepło (kWh th)" },
       "delta_t": { "name": "Delta-T zasilanie-powrót" },
       "compressor_starts_24h": { "name": "Starty sprężarki 24h" },
-      "efficiency_score": { "name": "Ocena efektywności" }
+      "efficiency_score": { "name": "Ocena efektywności" },
+      "baseline_savings_pct": { "name": "Zmiana zużycia vs Baseline" }
     },
     "binary_sensor": {
       "hardware_problem": { "name": "Problem sprzętowy" },
@@ -111,7 +112,8 @@
     },
     "button": {
       "enable_core_nibe_entities": { "name": "Włącz zalecane encje NIBE" },
-      "export_usb_log_set": { "name": "Eksportuj plik LOG.SET na USB" }
+      "export_usb_log_set": { "name": "Eksportuj plik LOG.SET na USB" },
+      "save_baseline_snapshot": { "name": "Zapisz Baseline (Dzień 1)" }
     }
   }
 }

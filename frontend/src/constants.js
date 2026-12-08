@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.1.0";
+export const CARD_VERSION = "0.2.0";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -86,6 +86,32 @@ export const I18N = {
       expand: "Open Diagnostics Console",
       close: "Close",
     },
+    validation: {
+      title: "Measurement Validation & Before/After",
+      power_src: "Power source",
+      flow_ok: "BF1 Flow OK",
+      flow_wait: "BF1 Flow waiting",
+      hm_check: "NIBE Heat Meter match",
+      collecting: "Collecting 24h delta...",
+      save_btn: "Save Baseline (Day 1)",
+      clear_btn: "Reset Baseline",
+      progress_hint: "Run 24h read-only first, then click Save Baseline (or turn on Smart Optimizer to auto-save).",
+      before: "Baseline",
+      after: "Current",
+      delta: "Change",
+      headline: "Weather-normalized change",
+      weather_ctx: "Avg BT1",
+      metrics: {
+        el_kwh_per_hdd: "El. kWh / HDD",
+        cop_24h: "24h COP",
+        avg_carnot_efficiency_pct: "Carnot Eff. %",
+        immersion_el_kwh: "Immersion 24h kWh",
+        dhw_el_kwh: "DHW 24h kWh",
+        cheap_share_pct: "G12w Off-Peak %",
+        cost_per_kwh_th: "PLN / kWh th",
+        starts_24h: "Starts 24h",
+      },
+    },
   },
   pl: {
     title_default: "Diagnostyka NIBE BA-SVM 10-200",
@@ -156,6 +182,32 @@ export const I18N = {
       base_off: "Bazowe przesunięcie S1",
       expand: "Otwórz konsolę diagnostyczną",
       close: "Zamknij",
+    },
+    validation: {
+      title: "Walidacja pomiaru i porównanie Przed / Po",
+      power_src: "Źródło mocy",
+      flow_ok: "Przepływ BF1 OK",
+      flow_wait: "Oczekiwanie na BF1",
+      hm_check: "Zgodność z licznikiem NIBE",
+      collecting: "Zbieranie delty 24h...",
+      save_btn: "Zapisz Baseline (Dzień 1)",
+      clear_btn: "Wyczyść Baseline",
+      progress_hint: "Zbierz najpierw 24h bez zmian, potem kliknij Zapisz Baseline (lub włącz Optymalizator, aby zapisał się automatycznie).",
+      before: "Baseline",
+      after: "Obecnie",
+      delta: "Zmiana",
+      headline: "Zmiana skorygowana o pogodę",
+      weather_ctx: "Śr. BT1",
+      metrics: {
+        el_kwh_per_hdd: "kWh el. / HDD",
+        cop_24h: "COP 24h",
+        avg_carnot_efficiency_pct: "Sprawność Carnota %",
+        immersion_el_kwh: "Grzałka 24h kWh",
+        dhw_el_kwh: "CWU 24h kWh",
+        cheap_share_pct: "Tania taryfa G12w %",
+        cost_per_kwh_th: "PLN / kWh ciepła",
+        starts_24h: "Starty 24h",
+      },
     },
   },
 };

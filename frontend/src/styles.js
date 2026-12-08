@@ -107,9 +107,33 @@ export const CARD_STYLES = `
     font-weight: 700;
     margin-top: 2px;
   }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--nd-muted);
+    margin-top: 1px;
+  }
   .kpi-val.good { color: var(--nd-accent); }
   .kpi-val.warn { color: var(--nd-amber); }
   .kpi-val.bad { color: var(--nd-red); }
+
+  table.cmp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    margin-top: 8px;
+  }
+  table.cmp-table th, table.cmp-table td {
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--nd-border);
+    text-align: right;
+  }
+  table.cmp-table th:first-child, table.cmp-table td:first-child {
+    text-align: left;
+    color: var(--nd-muted);
+  }
+  table.cmp-table tr:last-child td { border-bottom: none; }
+  .delta-good { color: var(--nd-accent); font-weight: 700; }
+  .delta-bad { color: var(--nd-red); font-weight: 700; }
 
   .banner {
     display: flex;

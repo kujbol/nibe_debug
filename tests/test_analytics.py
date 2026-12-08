@@ -7,6 +7,7 @@ from custom_components.nibe_debug.analytics import (
     EnergyAccumulators,
     TelemetrySnapshot,
     classify_g12w_slot,
+    compute_baseline_comparison,
     compute_health_score,
     compute_instant_metrics,
     detect_hardware_faults,
@@ -116,7 +117,7 @@ def test_recommendations_and_hardware_fault_detection():
         snap,
         metrics,
         cycles,
-        energy_24h={"peak_share_pct": 60.0},
+        energy_24h={"peak_share_pct": 60.0, "dhw_el_kwh": 7.5, "dhw_share_pct": 35.0},
         telemetry_info={"total_enabled_entities": 42},
         config={"bivalence_temp": -7.0},
     )
@@ -126,6 +127,7 @@ def test_recommendations_and_hardware_fault_detection():
     assert "compressor_short_cycling" in rec_ids
     assert "g12w_high_peak_share" in rec_ids
     assert "rs485_bus_overload" in rec_ids
+    assert "dhw_excessive_daily_kwh" in rec_ids
 
     faults = detect_hardware_faults(
         snap,
@@ -144,3 +146,39 @@ def test_recommendations_and_hardware_fault_detection():
     score, status = compute_health_score(faults, recs, metrics, telemetry_ready=True)
     assert status == "hardware_alert"
     assert score < 30
+
+
+def test_baseline_comparison_calculates_weather_normalized_savings():
+    baseline = {
+        "captured_at": "2026-12-09T08:00:00+01:00",
+        "trigger": "manual",
+        "sample_hours": 24.0,
+        "avg_outdoor_c": 2.0,
+        "el_kwh_per_hdd": 1.25,
+        "cop_24h": 3.1,
+        "avg_carnot_efficiency_pct": 40.0,
+        "immersion_el_kwh": 3.0,
+        "dhw_el_kwh": 5.5,
+        "cheap_share_pct": 45.0,
+        "cost_per_kwh_th": 0.32,
+        "starts_24h": 20,
+    }
+    current = {
+        "sample_hours": 24.0,
+        "avg_outdoor_c": 0.5,
+        "el_kwh_per_hdd": 1.0,
+        "cop_24h": 3.7,
+        "avg_carnot_efficiency_pct": 46.0,
+        "immersion_el_kwh": 0.0,
+        "dhw_el_kwh": 3.4,
+        "cheap_share_pct": 72.0,
+        "cost_per_kwh_th": 0.22,
+        "starts_24h": 10,
+    }
+    comp = compute_baseline_comparison(baseline, current)
+    assert comp is not None
+    assert comp["headline_savings_pct"] == 20.0
+    assert comp["metrics"]["el_kwh_per_hdd"]["improved"] is True
+    assert comp["metrics"]["cop_24h"]["improved"] is True
+    assert comp["metrics"]["immersion_el_kwh"]["delta"] == -3.0
+    assert compute_baseline_comparison(None, current) is None

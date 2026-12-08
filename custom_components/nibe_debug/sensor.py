@@ -40,6 +40,7 @@ async def async_setup_entry(
             NibeDeltaTSensor(coordinator),
             NibeCompressorStarts24hSensor(coordinator),
             NibeHealthScoreSensor(coordinator),
+            NibeBaselineSavingsSensor(coordinator),
         ]
     )
 
@@ -96,6 +97,9 @@ class NibeDiagnosticSummarySensor(_NibeDebugBaseSensor):
             "hardware_alerts": d.get("hardware_alerts", []),
             "telemetry_readiness": d.get("telemetry_readiness", {}),
             "optimizer": d.get("optimizer", {}),
+            "baseline_snapshot": d.get("baseline_snapshot"),
+            "baseline_comparison": d.get("baseline_comparison"),
+            "calibration": d.get("calibration", {}),
             "log_set_content": d.get("log_set_content", ""),
             "history_24h": d.get("history_24h", []),
             "extra_metrics": {
@@ -106,6 +110,9 @@ class NibeDiagnosticSummarySensor(_NibeDebugBaseSensor):
                 "dhw_decay_c_per_h": cycles.get("dhw_decay_c_per_h"),
                 "cost_per_kwh_th": e24.get("cost_per_kwh_th"),
                 "thermal_kwh_per_hdd": e24.get("thermal_kwh_per_hdd"),
+                "el_kwh_per_hdd": e24.get("el_kwh_per_hdd"),
+                "heating_share_pct": e24.get("heating_share_pct"),
+                "dhw_share_pct": e24.get("dhw_share_pct"),
                 "cheap_share_pct": e24.get("cheap_share_pct"),
             },
         }
@@ -329,3 +336,37 @@ class NibeHealthScoreSensor(_NibeDebugBaseSensor):
     @property
     def native_value(self) -> int:
         return int(self._d.get("health_score", 100))
+
+
+class NibeBaselineSavingsSensor(_NibeDebugBaseSensor):
+    """Weather-normalized energy change (%) relative to saved Day-1 baseline."""
+
+    _attr_translation_key = "baseline_savings_pct"
+    _attr_icon = "mdi:compare-horizontal"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = PERCENTAGE
+    _attr_suggested_display_precision = 1
+
+    def __init__(self, coordinator: NibeDebugCoordinator) -> None:
+        super().__init__(coordinator, "baseline_savings_pct")
+        self._attr_name = "Baseline Energy Change"
+
+    @property
+    def native_value(self) -> float | None:
+        comp = self._d.get("baseline_comparison")
+        if isinstance(comp, dict):
+            return comp.get("headline_savings_pct")
+        return None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        comp = self._d.get("baseline_comparison")
+        if isinstance(comp, dict):
+            return {
+                "captured_at": comp.get("captured_at"),
+                "trigger": comp.get("trigger"),
+                "baseline_outdoor_c": comp.get("baseline_outdoor_c"),
+                "current_outdoor_c": comp.get("current_outdoor_c"),
+                "metrics": comp.get("metrics", {}),
+            }
+        return {"baseline_saved": False}

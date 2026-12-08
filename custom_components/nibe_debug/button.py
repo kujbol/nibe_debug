@@ -23,6 +23,7 @@ async def async_setup_entry(
         [
             NibeEnableEntitiesButton(coordinator),
             NibeExportLogSetButton(coordinator),
+            NibeSaveBaselineButton(coordinator),
         ]
     )
 
@@ -50,20 +51,21 @@ class NibeEnableEntitiesButton(_NibeBaseButton):
 
     async def async_press(self) -> None:
         res = await self.coordinator.async_enable_nibe_entities(include_tier2=True)
-        await self.hass.services.async_call(
-            "persistent_notification",
-            "create",
-            {
-                "title": "NIBE Smart Debugger: Entities Updated",
-                "message": (
-                    f"Enabled {res['enabled_count']} NIBE entities "
-                    f"({res['already_enabled_count']} already active, "
-                    f"{len(res['missing_registers'])} not present in profile)."
-                ),
-                "notification_id": f"{DOMAIN}_entities_enabled",
-            },
-            blocking=False,
-        )
+        if self.hass.services.has_service("persistent_notification", "create"):
+            await self.hass.services.async_call(
+                "persistent_notification",
+                "create",
+                {
+                    "title": "NIBE Smart Debugger: Entities Updated",
+                    "message": (
+                        f"Enabled {res['enabled_count']} NIBE entities "
+                        f"({res['already_enabled_count']} already active, "
+                        f"{len(res['missing_registers'])} not present in profile)."
+                    ),
+                    "notification_id": f"{DOMAIN}_entities_enabled",
+                },
+                blocking=False,
+            )
 
 
 class NibeExportLogSetButton(_NibeBaseButton):
@@ -83,17 +85,48 @@ class NibeExportLogSetButton(_NibeBaseButton):
             if res["written_path"]
             else "Available in the NIBE Debug dashboard card via 'Download LOG.SET'."
         )
-        await self.hass.services.async_call(
-            "persistent_notification",
-            "create",
-            {
-                "title": "NIBE USB LOG.SET Ready",
-                "message": (
-                    f"Generated 20-slot `LOG.SET` for BA-SVM 10-200 / VVM320 + EB101.\n\n"
-                    f"{path_msg}\n\n"
-                    "Copy `LOG.SET` to the root of a FAT32 USB drive and load it via **Menu 7 (USB)** on the heat pump."
-                ),
-                "notification_id": f"{DOMAIN}_log_set_ready",
-            },
-            blocking=False,
-        )
+        if self.hass.services.has_service("persistent_notification", "create"):
+            await self.hass.services.async_call(
+                "persistent_notification",
+                "create",
+                {
+                    "title": "NIBE USB LOG.SET Ready",
+                    "message": (
+                        f"Generated 20-slot `LOG.SET` for BA-SVM 10-200 / VVM320 + EB101.\n\n"
+                        f"{path_msg}\n\n"
+                        "Copy `LOG.SET` to the root of a FAT32 USB drive and load it via **Menu 7 (USB)** on the heat pump."
+                    ),
+                    "notification_id": f"{DOMAIN}_log_set_ready",
+                },
+                blocking=False,
+            )
+
+
+class NibeSaveBaselineButton(_NibeBaseButton):
+    """Freeze current 24h telemetry as the Before/After baseline snapshot."""
+
+    _attr_translation_key = "save_baseline_snapshot"
+    _attr_icon = "mdi:flag-checkered"
+
+    def __init__(self, coordinator: NibeDebugCoordinator) -> None:
+        super().__init__(coordinator, "save_baseline_snapshot")
+        self._attr_name = "Save Baseline Snapshot"
+
+    async def async_press(self) -> None:
+        snap = await self.coordinator.async_save_baseline(trigger="manual")
+        if self.hass.services.has_service("persistent_notification", "create"):
+            await self.hass.services.async_call(
+                "persistent_notification",
+                "create",
+                {
+                    "title": "NIBE Baseline Snapshot Saved",
+                    "message": (
+                        f"Saved Day-1 baseline ({snap.get('sample_hours', 0):.1f}h window, "
+                        f"avg BT1 {snap.get('avg_outdoor_c')}°C, "
+                        f"COP {snap.get('cop_24h')}, "
+                        f"kWh/HDD {snap.get('el_kwh_per_hdd')})."
+                    ),
+                    "notification_id": f"{DOMAIN}_baseline_saved",
+                },
+                blocking=False,
+            )

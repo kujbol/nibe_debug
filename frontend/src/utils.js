@@ -67,6 +67,7 @@ export function findCompanionEntities(hass, summaryEntityId) {
     baseHeatOffset: find("number", "base_heat_offset"),
     enableButton: find("button", "enable_core_nibe_entities"),
     exportButton: find("button", "export_usb_log_set"),
+    saveBaselineButton: find("button", "save_baseline_snapshot"),
   };
 }
 

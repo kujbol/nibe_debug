@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.1.0";
+var CARD_VERSION = "0.2.0";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -79,6 +79,32 @@ var I18N = {
       base_off: "Base Offset S1",
       expand: "Open Diagnostics Console",
       close: "Close"
+    },
+    validation: {
+      title: "Measurement Validation & Before/After",
+      power_src: "Power source",
+      flow_ok: "BF1 Flow OK",
+      flow_wait: "BF1 Flow waiting",
+      hm_check: "NIBE Heat Meter match",
+      collecting: "Collecting 24h delta...",
+      save_btn: "Save Baseline (Day 1)",
+      clear_btn: "Reset Baseline",
+      progress_hint: "Run 24h read-only first, then click Save Baseline (or turn on Smart Optimizer to auto-save).",
+      before: "Baseline",
+      after: "Current",
+      delta: "Change",
+      headline: "Weather-normalized change",
+      weather_ctx: "Avg BT1",
+      metrics: {
+        el_kwh_per_hdd: "El. kWh / HDD",
+        cop_24h: "24h COP",
+        avg_carnot_efficiency_pct: "Carnot Eff. %",
+        immersion_el_kwh: "Immersion 24h kWh",
+        dhw_el_kwh: "DHW 24h kWh",
+        cheap_share_pct: "G12w Off-Peak %",
+        cost_per_kwh_th: "PLN / kWh th",
+        starts_24h: "Starts 24h"
+      }
     }
   },
   pl: {
@@ -150,6 +176,32 @@ var I18N = {
       base_off: "Bazowe przesuni\u0119cie S1",
       expand: "Otw\xF3rz konsol\u0119 diagnostyczn\u0105",
       close: "Zamknij"
+    },
+    validation: {
+      title: "Walidacja pomiaru i por\xF3wnanie Przed / Po",
+      power_src: "\u0179r\xF3d\u0142o mocy",
+      flow_ok: "Przep\u0142yw BF1 OK",
+      flow_wait: "Oczekiwanie na BF1",
+      hm_check: "Zgodno\u015B\u0107 z licznikiem NIBE",
+      collecting: "Zbieranie delty 24h...",
+      save_btn: "Zapisz Baseline (Dzie\u0144 1)",
+      clear_btn: "Wyczy\u015B\u0107 Baseline",
+      progress_hint: "Zbierz najpierw 24h bez zmian, potem kliknij Zapisz Baseline (lub w\u0142\u0105cz Optymalizator, aby zapisa\u0142 si\u0119 automatycznie).",
+      before: "Baseline",
+      after: "Obecnie",
+      delta: "Zmiana",
+      headline: "Zmiana skorygowana o pogod\u0119",
+      weather_ctx: "\u015Ar. BT1",
+      metrics: {
+        el_kwh_per_hdd: "kWh el. / HDD",
+        cop_24h: "COP 24h",
+        avg_carnot_efficiency_pct: "Sprawno\u015B\u0107 Carnota %",
+        immersion_el_kwh: "Grza\u0142ka 24h kWh",
+        dhw_el_kwh: "CWU 24h kWh",
+        cheap_share_pct: "Tania taryfa G12w %",
+        cost_per_kwh_th: "PLN / kWh ciep\u0142a",
+        starts_24h: "Starty 24h"
+      }
     }
   }
 };
@@ -204,7 +256,8 @@ function findCompanionEntities(hass, summaryEntityId) {
     cheapOffsetBoost: find("number", "cheap_window_offset_boost"),
     baseHeatOffset: find("number", "base_heat_offset"),
     enableButton: find("button", "enable_core_nibe_entities"),
-    exportButton: find("button", "export_usb_log_set")
+    exportButton: find("button", "export_usb_log_set"),
+    saveBaselineButton: find("button", "save_baseline_snapshot")
   };
 }
 function downloadLogSetFile(content) {
@@ -378,9 +431,48 @@ function renderDiagnosticsPanel({
   const recs = Array.isArray(attrs.recommendations) ? attrs.recommendations : [];
   const alerts = Array.isArray(attrs.hardware_alerts) ? attrs.hardware_alerts : [];
   const opt = attrs.optimizer || {};
+  const cal = attrs.calibration || {};
+  const comp = attrs.baseline_comparison || null;
   const busHealthy = !ready.bus_saturated;
   const logSetCount = ready.log_set_enabled ?? 0;
   const logSetTotal = ready.log_set_total ?? 20;
+  const renderValidationSection = () => {
+    const val = tr.validation;
+    const hmText = cal.agreement_pct != null ? `${fmtNum(cal.agreement_pct, 0, "%")} (${fmtNum(cal.calculated_th_kwh, 1)} / ${fmtNum(cal.nibe_hm_th_kwh, 1)} kWh)` : val.collecting;
+    const compRows = comp?.metrics ? Object.values(comp.metrics).map((m) => {
+      const label = val.metrics[m.key] || m.key;
+      const dec = m.key === "starts_24h" ? 0 : m.key.includes("pct") ? 1 : 2;
+      const dStr = m.delta == null ? "\u2014" : `${m.delta > 0 ? "+" : ""}${Number(m.delta).toFixed(dec)}${m.pct_change != null ? ` (${m.pct_change > 0 ? "+" : ""}${m.pct_change}%)` : ""}`;
+      const cls = m.improved === true ? "delta-good" : m.improved === false ? "delta-bad" : "";
+      return `<tr><td>${escapeHtml(label)}</td><td>${fmtNum(m.baseline, dec)}</td><td>${fmtNum(m.current, dec)}</td><td class="${cls}">${escapeHtml(dStr)}</td></tr>`;
+    }).join("") : "";
+    return `
+      <div class="section-title">${escapeHtml(val.title)}</div>
+      <div class="chart-box">
+        <div class="banner" style="margin-bottom:8px;">
+          <div class="banner-info">
+            <span>${escapeHtml(val.power_src)}: <strong>${escapeHtml(cal.power_source || live.power_source || "\u2014")}</strong></span>
+            \xB7 <span style="color:${cal.flow_sensor_ok ? "var(--nd-accent)" : "var(--nd-muted)"}">${escapeHtml(cal.flow_sensor_ok ? val.flow_ok : val.flow_wait)}</span>
+            <div>${escapeHtml(val.hm_check)}: <strong>${escapeHtml(hmText)}</strong></div>
+          </div>
+          <div class="btn-row">
+            <button class="nd-btn primary" data-action="save-baseline" data-entity="${escapeHtml(companions.saveBaselineButton?.entity_id || "")}">${escapeHtml(val.save_btn)}</button>
+            ${comp ? `<button class="nd-btn" data-action="clear-baseline">${escapeHtml(val.clear_btn)}</button>` : ""}
+          </div>
+        </div>
+        ${comp ? `
+          <div style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
+            <span>${escapeHtml(val.weather_ctx)}: ${fmtNum(comp.baseline_outdoor_c, 1, "\xB0C")} (${fmtNum(comp.baseline_sample_hours, 1, "h")}) \u2192 ${fmtNum(comp.current_outdoor_c, 1, "\xB0C")} (${fmtNum(comp.current_sample_hours, 1, "h")})</span>
+            ${comp.headline_savings_pct != null ? `<span>${escapeHtml(val.headline)}: <strong class="${comp.headline_savings_pct >= 0 ? "delta-good" : "delta-bad"}">${comp.headline_savings_pct > 0 ? "-" : "+"}${Math.abs(comp.headline_savings_pct).toFixed(1)}%</strong></span>` : ""}
+          </div>
+          <table class="cmp-table">
+            <thead><tr><th></th><th>${escapeHtml(val.before)}</th><th>${escapeHtml(val.after)}</th><th>${escapeHtml(val.delta)}</th></tr></thead>
+            <tbody>${compRows}</tbody>
+          </table>
+        ` : `<div style="font-size:12px;color:var(--nd-muted);">${escapeHtml(val.progress_hint)} (${fmtNum(e24.sample_hours ?? 0, 1, "h")} / 24h)</div>`}
+      </div>
+    `;
+  };
   const renderSwitch = (entity, label, actionId, isOn) => {
     if (!entity) return "";
     return `
@@ -419,6 +511,8 @@ function renderDiagnosticsPanel({
     </div>
 
     ${renderDiagnosticChart(attrs.history_24h, activeTab, tr)}
+
+    ${renderValidationSection()}
 
     <div class="section-title">${escapeHtml(tr.sections.recommendations)} (${recs.length})</div>
     ${recs.length ? recs.map((r) => {
@@ -580,9 +674,33 @@ var CARD_STYLES = `
     font-weight: 700;
     margin-top: 2px;
   }
+  .kpi-sub {
+    font-size: 11px;
+    color: var(--nd-muted);
+    margin-top: 1px;
+  }
   .kpi-val.good { color: var(--nd-accent); }
   .kpi-val.warn { color: var(--nd-amber); }
   .kpi-val.bad { color: var(--nd-red); }
+
+  table.cmp-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 12px;
+    margin-top: 8px;
+  }
+  table.cmp-table th, table.cmp-table td {
+    padding: 5px 6px;
+    border-bottom: 1px solid var(--nd-border);
+    text-align: right;
+  }
+  table.cmp-table th:first-child, table.cmp-table td:first-child {
+    text-align: left;
+    color: var(--nd-muted);
+  }
+  table.cmp-table tr:last-child td { border-bottom: none; }
+  .delta-good { color: var(--nd-accent); font-weight: 700; }
+  .delta-bad { color: var(--nd-red); font-weight: 700; }
 
   .banner {
     display: flex;
@@ -820,6 +938,19 @@ var NibeDebugCard = class extends HTMLElement {
           this.render();
         } else if (action === "download-logset") {
           downloadLogSetFile(attrs.log_set_content || "");
+        } else if (action === "save-baseline") {
+          const entityId = el.getAttribute("data-entity");
+          if (this._hass) {
+            if (entityId) {
+              this._hass.callService("button", "press", { entity_id: entityId });
+            } else {
+              this._hass.callService("nibe_debug", "save_baseline", {});
+            }
+          }
+        } else if (action === "clear-baseline") {
+          if (this._hass) {
+            this._hass.callService("nibe_debug", "clear_baseline", {});
+          }
         } else if (action === "press") {
           const entityId = el.getAttribute("data-entity");
           if (entityId && this._hass) {
@@ -896,10 +1027,12 @@ var NibeDebugCard = class extends HTMLElement {
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
           <div class="kpi-val">${fmtNum(e24.heating_el_kwh, 1, "kWh")}</div>
+          ${e24.heating_share_pct != null ? `<div class="kpi-sub">${fmtNum(e24.heating_share_pct, 0, "%")}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
           <div class="kpi-val">${fmtNum(e24.dhw_el_kwh, 1, "kWh")}</div>
+          ${e24.dhw_share_pct != null ? `<div class="kpi-sub">${fmtNum(e24.dhw_share_pct, 0, "%")}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>

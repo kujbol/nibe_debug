@@ -25,6 +25,7 @@ from .analytics import (
     InstantMetrics,
     TelemetrySnapshot,
     classify_g12w_slot,
+    compute_baseline_comparison,
     compute_health_score,
     compute_instant_metrics,
     detect_hardware_faults,
@@ -146,6 +147,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.start_events: list[float] = []
         self.run_durations_min: list[float] = []
         self.defrost_events: list[float] = []
+        self.baseline_snapshot: dict[str, Any] | None = None
 
         # User-tunable runtime switches & numbers (persisted + overridden by entities)
         self.settings: dict[str, Any] = {
@@ -248,6 +250,9 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if isinstance(stored.get("defrost_events"), list):
             self.defrost_events = [float(x) for x in stored["defrost_events"][-100:]]
 
+        if isinstance(stored.get("baseline_snapshot"), dict):
+            self.baseline_snapshot = stored["baseline_snapshot"]
+
         saved_settings = stored.get("settings")
         if isinstance(saved_settings, dict):
             for key in self.settings:
@@ -267,6 +272,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "start_events": self.start_events[-200:],
             "run_durations_min": self.run_durations_min[-100:],
             "defrost_events": self.defrost_events[-100:],
+            "baseline_snapshot": self.baseline_snapshot,
             "settings": self.settings,
         }
         await self._store.async_save(payload)
@@ -478,14 +484,25 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.start_events = [t for t in self.start_events if t >= cutoff_48h]
         self.defrost_events = [t for t in self.defrost_events if t >= cutoff_48h]
 
-    def _compute_energy_24h(self, now_ts: float) -> dict[str, Any]:
-        """Compute rolling 24h energy breakdown, COP, and G12w shares."""
+    def _compute_energy_24h(
+        self,
+        now_ts: float,
+        snap: TelemetrySnapshot,
+        metrics: InstantMetrics,
+    ) -> dict[str, Any]:
+        """Compute rolling 24h energy breakdown, COP, weather-normalized metrics, and calibration."""
         cutoff = now_ts - 86400.0
         baseline = None
         for item in self.energy_snapshots_24h:
             if item.get("ts", 0) >= cutoff:
                 baseline = item
                 break
+
+        sample_hours = (
+            round(max(0.0, (now_ts - float(baseline["ts"])) / 3600.0), 2)
+            if baseline and baseline.get("ts") is not None
+            else 0.0
+        )
 
         def delta(field_name: str, current_val: float) -> float:
             if baseline is None:
@@ -502,10 +519,13 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         peak_el = delta("g12w_peak", self.accumulators.g12w_peak_el_kwh)
         pv_el = delta("pv_covered", self.accumulators.pv_covered_el_kwh)
         cost_pln = round(delta("cost_pln", self.accumulators.total_cost_pln), 2)
-        hdd = delta("hdd", self.accumulators.hdd_accumulated)
+        hdd = round(delta("hdd", self.accumulators.hdd_accumulated), 3)
 
         total_el = round(heat_el + dhw_el + defrost_el, 3)
         total_th = round(heat_th + dhw_th, 3)
+
+        heating_share_pct = round((heat_el / total_el) * 100.0, 1) if total_el > 0.05 else None
+        dhw_share_pct = round((dhw_el / total_el) * 100.0, 1) if total_el > 0.05 else None
 
         cop_24h = round(total_th / total_el, 2) if total_el >= 0.2 and total_th > 0 else None
         heat_cop = round(heat_th / heat_el, 2) if heat_el >= 0.2 and heat_th > 0 else None
@@ -517,11 +537,64 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         cost_per_kwh_th = round(cost_pln / total_th, 3) if total_th >= 0.5 else None
         thermal_per_hdd = round(heat_th / hdd, 2) if hdd >= 0.5 and heat_th > 0 else None
+        el_kwh_per_hdd = round(total_el / hdd, 2) if hdd >= 0.3 and total_el > 0 else None
+
+        recent_hist = [p for p in self.history_24h if p.get("ts", 0) >= cutoff]
+        bt1_vals = [float(p["bt1"]) for p in recent_hist if isinstance(p.get("bt1"), (int, float))]
+        avg_outdoor_c = (
+            round(sum(bt1_vals) / len(bt1_vals), 1)
+            if bt1_vals
+            else snap.bt1_outdoor
+        )
+        carnot_vals = [
+            float(p["carnot_pct"])
+            for p in recent_hist
+            if isinstance(p.get("carnot_pct"), (int, float))
+        ]
+        avg_carnot_pct = (
+            round(sum(carnot_vals) / len(carnot_vals), 1)
+            if carnot_vals
+            else metrics.carnot_efficiency_pct
+        )
+
+        # Cross-check calculated thermal kWh against NIBE internal Heat Meters (44300 + 44298)
+        nibe_hm_th_kwh: float | None = None
+        agreement_pct: float | None = None
+        cal_status = "collecting"
+        if baseline is not None:
+            hm_heat_d = 0.0
+            hm_hw_d = 0.0
+            has_hm = False
+            if snap.hm_heat_total is not None and baseline.get("hm_heat_total") is not None:
+                hm_heat_d = max(0.0, snap.hm_heat_total - float(baseline["hm_heat_total"]))
+                has_hm = True
+            if snap.hm_hw_total is not None and baseline.get("hm_hw_total") is not None:
+                hm_hw_d = max(0.0, snap.hm_hw_total - float(baseline["hm_hw_total"]))
+                has_hm = True
+            if has_hm:
+                nibe_hm_th_kwh = round(hm_heat_d + hm_hw_d, 2)
+                if nibe_hm_th_kwh >= 1.0 and total_th > 0.0:
+                    agreement_pct = round((total_th / nibe_hm_th_kwh) * 100.0, 1)
+                    cal_status = "calibrated" if 80.0 <= agreement_pct <= 120.0 else "drift_warning"
+
+        calibration = {
+            "status": cal_status,
+            "agreement_pct": agreement_pct,
+            "nibe_hm_th_kwh": nibe_hm_th_kwh,
+            "calculated_th_kwh": total_th,
+            "power_source": metrics.power_source,
+            "flow_sensor_ok": bool(
+                snap.bf1_flow is not None and (snap.bf1_flow > 1.0 or metrics.mode == "idle")
+            ),
+        }
 
         return {
+            "sample_hours": sample_hours,
             "total_el_kwh": total_el,
             "heating_el_kwh": heat_el,
             "dhw_el_kwh": dhw_el,
+            "heating_share_pct": heating_share_pct,
+            "dhw_share_pct": dhw_share_pct,
             "immersion_el_kwh": imm_el,
             "defrost_el_kwh": defrost_el,
             "total_th_kwh": total_th,
@@ -538,6 +611,11 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "cost_pln": cost_pln,
             "cost_per_kwh_th": cost_per_kwh_th,
             "thermal_kwh_per_hdd": thermal_per_hdd,
+            "hdd_24h": hdd,
+            "el_kwh_per_hdd": el_kwh_per_hdd,
+            "avg_outdoor_c": avg_outdoor_c,
+            "avg_carnot_efficiency_pct": avg_carnot_pct,
+            "calibration": calibration,
         }
 
     def _record_history_bucket(
@@ -563,6 +641,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "freq": snap.cpr_freq,
             "add_kw": snap.int_add_power,
             "cop": metrics.cop,
+            "carnot_pct": metrics.carnot_efficiency_pct,
             "el_kw": metrics.electrical_kw,
             "th_kw": metrics.thermal_kw,
             "mode": metrics.mode,
@@ -584,6 +663,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "pv_covered": self.accumulators.pv_covered_el_kwh,
             "cost_pln": self.accumulators.total_cost_pln,
             "hdd": self.accumulators.hdd_accumulated,
+            "hm_heat_total": snap.hm_heat_total,
+            "hm_hw_total": snap.hm_hw_total,
         })
         self.energy_snapshots_24h = [
             p for p in self.energy_snapshots_24h if p["ts"] >= cutoff_24h
@@ -725,7 +806,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             integrate_energy_step(self.accumulators, metrics, snap, dt_seconds, cfg)
             self._update_edge_trackers(snap, metrics, now_ts, dt_seconds)
 
-        energy_24h = self._compute_energy_24h(now_ts)
+        energy_24h = self._compute_energy_24h(now_ts, snap, metrics)
         self._record_history_bucket(now_ts, snap, metrics, energy_24h)
 
         cycles: CycleSummary = evaluate_cycles_and_decay(
@@ -735,6 +816,12 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.defrost_events,
             now_ts,
         )
+
+        current_summary = self._build_current_comparison_summary(energy_24h, cycles)
+        baseline_comparison = compute_baseline_comparison(
+            self.baseline_snapshot, current_summary
+        )
+        calibration = energy_24h.get("calibration", {})
 
         telemetry_info = {
             "log_set_enabled": discovery.log_set_enabled,
@@ -796,6 +883,9 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "telemetry_readiness": telemetry_info,
             "log_set_content": generate_log_set_content(model_id=DEFAULT_NIBE_MODEL_ID),
             "history_24h": list(self.history_24h),
+            "baseline_snapshot": self.baseline_snapshot,
+            "baseline_comparison": baseline_comparison,
+            "calibration": calibration,
             "optimizer": {
                 **self.settings,
                 "last_action": self._last_optimizer_action,
@@ -806,8 +896,67 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         self.async_set_updated_data(payload)
 
+    def _build_current_comparison_summary(
+        self,
+        energy_24h: dict[str, Any],
+        cycles: CycleSummary,
+    ) -> dict[str, Any]:
+        """Build standardized summary dict for baseline freeze and Before/After comparison."""
+        return {
+            "sample_hours": energy_24h.get("sample_hours", 0.0),
+            "avg_outdoor_c": energy_24h.get("avg_outdoor_c"),
+            "el_kwh_per_hdd": energy_24h.get("el_kwh_per_hdd"),
+            "cop_24h": energy_24h.get("cop_24h"),
+            "avg_carnot_efficiency_pct": energy_24h.get("avg_carnot_efficiency_pct"),
+            "immersion_el_kwh": energy_24h.get("immersion_el_kwh"),
+            "dhw_el_kwh": energy_24h.get("dhw_el_kwh"),
+            "cheap_share_pct": energy_24h.get("cheap_share_pct"),
+            "cost_per_kwh_th": energy_24h.get("cost_per_kwh_th"),
+            "starts_24h": cycles.starts_24h,
+        }
+
+    async def async_save_baseline(self, trigger: str = "manual") -> dict[str, Any]:
+        """Freeze current 24h metrics as the Day-1 baseline snapshot."""
+        now_ts = dt_util.now().timestamp()
+        snap = self._build_snapshot()
+        cfg = self._effective_analytics_config()
+        metrics = compute_instant_metrics(snap, dt_util.now(), cfg)
+        energy_24h = self._compute_energy_24h(now_ts, snap, metrics)
+        cycles = evaluate_cycles_and_decay(
+            self.history_24h,
+            self.start_events,
+            self.run_durations_min,
+            self.defrost_events,
+            now_ts,
+        )
+        summary = self._build_current_comparison_summary(energy_24h, cycles)
+        snapshot = {
+            **summary,
+            "captured_at": dt_util.now().isoformat(),
+            "trigger": trigger,
+        }
+        self.baseline_snapshot = snapshot
+        await self._async_persist(force=True)
+        await self._async_evaluate_and_publish(run_optimizer=False)
+        return snapshot
+
+    async def async_clear_baseline(self) -> None:
+        """Clear saved baseline snapshot."""
+        self.baseline_snapshot = None
+        await self._async_persist(force=True)
+        await self._async_evaluate_and_publish(run_optimizer=False)
+
     async def async_set_setting(self, key: str, value: Any) -> None:
         """Update a runtime switch/number setting and persist immediately."""
+        if (
+            key == "smart_optimizer"
+            and bool(value)
+            and not self.settings.get("smart_optimizer")
+            and self.baseline_snapshot is None
+            and (self.data or {}).get("energy_24h", {}).get("total_el_kwh", 0.0) > 0.1
+        ):
+            await self.async_save_baseline(trigger="auto_optimizer_on")
+
         self.settings[key] = value
         await self._async_persist(force=True)
         await self._async_evaluate_and_publish(run_optimizer=(key == "smart_optimizer" and bool(value)))
