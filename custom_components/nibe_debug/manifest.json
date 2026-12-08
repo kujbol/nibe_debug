@@ -1,0 +1,20 @@
+{
+  "domain": "nibe_debug",
+  "name": "NIBE Smart Debugger & Optimizer",
+  "after_dependencies": [
+    "http",
+    "frontend",
+    "lovelace",
+    "nibe_heatpump"
+  ],
+  "codeowners": [
+    "@kujbol"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/kujbol/nibe_debug",
+  "integration_type": "hub",
+  "iot_class": "calculated",
+  "issue_tracker": "https://github.com/kujbol/nibe_debug/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

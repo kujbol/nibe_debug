@@ -1,0 +1,230 @@
+/**
+ * Main NIBE Smart Debugger & Optimizer Lovelace Card Component.
+ */
+
+import { CARD_VERSION, PUMP_ICON } from "./constants.js";
+import { renderDiagnosticsPanel } from "./diagnostics-panel.js";
+import { CARD_STYLES } from "./styles.js";
+import {
+  discoverDiagnosticEntity,
+  downloadLogSetFile,
+  escapeHtml,
+  findCompanionEntities,
+  fmtNum,
+  getLang,
+  t,
+} from "./utils.js";
+
+export class NibeDebugCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = { layout: "expanded" };
+    this._activeTab = "temps";
+    this._modalOpen = false;
+  }
+
+  static getConfigElement() {
+    return document.createElement("nibe-debug-card-editor");
+  }
+
+  static getStubConfig() {
+    return { layout: "expanded" };
+  }
+
+  setConfig(config) {
+    this._config = {
+      ...(config || {}),
+      entity: config?.entity || undefined,
+      layout: config?.layout || "expanded",
+    };
+    if (this._hass) {
+      this.render();
+    }
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this.render();
+  }
+
+  getCardSize() {
+    return this._config?.layout === "compact" ? 3 : 8;
+  }
+
+  _resolveEntityId() {
+    if (this._config?.entity && this._hass?.states?.[this._config.entity]) {
+      return this._config.entity;
+    }
+    return discoverDiagnosticEntity(this._hass);
+  }
+
+  _bindEvents(attrs) {
+    const root = this.shadowRoot;
+    if (!root) return;
+
+    root.querySelectorAll("[data-action]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const action = el.getAttribute("data-action");
+        if (action === "tab") {
+          this._activeTab = el.getAttribute("data-tab") || "temps";
+          this.render();
+        } else if (action === "download-logset") {
+          downloadLogSetFile(attrs.log_set_content || "");
+        } else if (action === "press") {
+          const entityId = el.getAttribute("data-entity");
+          if (entityId && this._hass) {
+            this._hass.callService("button", "press", { entity_id: entityId });
+          }
+        } else if (action === "toggle") {
+          const entityId = el.getAttribute("data-entity");
+          if (entityId && this._hass) {
+            this._hass.callService("switch", "toggle", { entity_id: entityId });
+          }
+        } else if (action === "open-modal") {
+          this._modalOpen = true;
+          this.render();
+        } else if (action === "close-modal") {
+          this._modalOpen = false;
+          this.render();
+        }
+      });
+    });
+
+    root.querySelectorAll("input.nd-num").forEach((input) => {
+      input.addEventListener("change", () => {
+        const entityId = input.getAttribute("data-entity");
+        const val = Number(input.value);
+        if (entityId && !Number.isNaN(val) && this._hass) {
+          this._hass.callService("number", "set_value", {
+            entity_id: entityId,
+            value: val,
+          });
+        }
+      });
+    });
+  }
+
+  render() {
+    if (!this.shadowRoot) return;
+    const lang = getLang(this._hass);
+    const tr = t(lang);
+    const entityId = this._resolveEntityId();
+    const stateObj = entityId ? this._hass?.states?.[entityId] : null;
+
+    if (!stateObj) {
+      this.shadowRoot.innerHTML = `
+        <style>${CARD_STYLES}</style>
+        <ha-card>
+          <div class="header">
+            <div class="title-wrap">
+              <div class="icon-box">${PUMP_ICON}</div>
+              <div>
+                <div class="title">${escapeHtml(this._config?.name || tr.title_default)}</div>
+                <div class="subtitle">${escapeHtml(tr.status.warming_up)} (v${CARD_VERSION})</div>
+              </div>
+            </div>
+          </div>
+        </ha-card>
+      `;
+      return;
+    }
+
+    const attrs = stateObj.attributes || {};
+    const live = attrs.live || {};
+    const e24 = attrs.energy_24h || {};
+    const statusKey = stateObj.state || "warming_up";
+    const statusText = tr.status[statusKey] || statusKey;
+    const modeText = tr.modes[live.mode] || live.mode || "—";
+    const title = this._config?.name || attrs.friendly_name || tr.title_default;
+    const companions = findCompanionEntities(this._hass, entityId);
+
+    const kpiStrip = `
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
+          <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtNum(live.cop, 2)}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
+          <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtNum(e24.cop_24h, 2)}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
+          <div class="kpi-val">${fmtNum(e24.heating_el_kwh, 1, "kWh")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
+          <div class="kpi-val">${fmtNum(e24.dhw_el_kwh, 1, "kWh")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
+          <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtNum(e24.immersion_el_kwh, 2, "kWh")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
+          <div class="kpi-val">${fmtNum(live.delta_t, 1, "°C")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
+          <div class="kpi-val">${fmtNum(e24.cost_pln, 2, "PLN")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
+          <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}%</div>
+        </div>
+      </div>
+    `;
+
+    const isCompact = this._config?.layout === "compact";
+    const fullPanel = renderDiagnosticsPanel({
+      attrs,
+      companions,
+      lang,
+      tr,
+      activeTab: this._activeTab,
+    });
+
+    this.shadowRoot.innerHTML = `
+      <style>${CARD_STYLES}</style>
+      <ha-card>
+        <div class="header">
+          <div class="title-wrap">
+            <div class="icon-box">${PUMP_ICON}</div>
+            <div>
+              <div class="title">${escapeHtml(title)}</div>
+              <div class="subtitle">${escapeHtml(modeText)} · BT1 ${fmtNum(live.bt1_outdoor, 1, "°C")} · ${fmtNum(live.cpr_freq, 0, "Hz")} · DM ${fmtNum(live.degree_minutes, 0)}</div>
+            </div>
+          </div>
+          <span class="badge ${escapeHtml(statusKey)}">${escapeHtml(statusText)}</span>
+        </div>
+
+        ${kpiStrip}
+
+        ${
+          isCompact
+            ? `<button class="nd-btn primary" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>`
+            : fullPanel
+        }
+      </ha-card>
+      ${
+        isCompact && this._modalOpen
+          ? `
+        <div class="modal-backdrop" data-action="close-modal">
+          <div class="modal-card" onclick="event.stopPropagation()">
+            <div class="header">
+              <div class="title">${escapeHtml(title)}</div>
+              <button class="nd-btn" data-action="close-modal">${escapeHtml(tr.controls.close)}</button>
+            </div>
+            ${fullPanel}
+          </div>
+        </div>
+      `
+          : ""
+      }
+    `;
+
+    this._bindEvents(attrs);
+  }
+}

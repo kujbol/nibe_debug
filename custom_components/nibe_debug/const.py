@@ -1,0 +1,150 @@
+"""Constants, register catalog, and alarm definitions for NIBE Smart Debugger."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+DOMAIN = "nibe_debug"
+DEFAULT_NAME = "NIBE BA-SVM 10-200"
+
+# Frontend Lovelace card bundle paths
+FRONTEND_DIR = "frontend"
+FRONTEND_FILE = "nibe-debug-card.js"
+FRONTEND_URL = f"/{DOMAIN}/{FRONTEND_FILE}"
+
+# Configuration keys
+CONF_NAME = "name"
+CONF_NIBE_ENTRY_ID = "nibe_entry_id"
+CONF_CLIMATE_ENTITY = "climate_entity"
+CONF_WATER_HEATER_ENTITY = "water_heater_entity"
+CONF_EMITTER_TYPE = "emitter_type"
+CONF_EXTERNAL_POWER_ENTITY = "external_power_entity"
+CONF_PV_POWER_ENTITY = "pv_power_entity"
+CONF_BATTERY_SOC_ENTITY = "battery_soc_entity"
+
+CONF_TARIFF_MODE = "tariff_mode"
+CONF_CHEAP_PRICE_PLN = "cheap_price_pln"
+CONF_PEAK_PRICE_PLN = "peak_price_pln"
+CONF_GRID_VOLTAGE = "grid_voltage"
+CONF_BIVALENCE_TEMP = "bivalence_temp"
+CONF_MAX_BACKUP_KW = "max_backup_kw"
+CONF_BASE_HEAT_OFFSET = "base_heat_offset"
+CONF_CHEAP_OFFSET_BOOST = "cheap_offset_boost"
+CONF_PEAK_OFFSET_CUT = "peak_offset_cut"
+CONF_AUTO_ENABLE_ENTITIES = "auto_enable_entities"
+
+# Emitter types
+EMITTER_UNDERFLOOR = "underfloor"
+EMITTER_RADIATORS = "radiators"
+EMITTER_MIXED = "mixed"
+EMITTER_TYPES = [EMITTER_UNDERFLOOR, EMITTER_RADIATORS, EMITTER_MIXED]
+
+EMITTER_DELTA_T_TARGETS: dict[str, tuple[float, float]] = {
+    EMITTER_UNDERFLOOR: (4.0, 7.0),
+    EMITTER_RADIATORS: (7.0, 10.0),
+    EMITTER_MIXED: (5.0, 8.5),
+}
+
+# Tariff modes
+TARIFF_G12W = "g12w"
+TARIFF_FLAT = "flat"
+TARIFF_MODES = [TARIFF_G12W, TARIFF_FLAT]
+
+# Defaults
+DEFAULT_EMITTER_TYPE = EMITTER_UNDERFLOOR
+DEFAULT_TARIFF_MODE = TARIFF_G12W
+DEFAULT_CHEAP_PRICE_PLN = 0.72
+DEFAULT_PEAK_PRICE_PLN = 1.35
+DEFAULT_GRID_VOLTAGE = 230.0
+DEFAULT_BIVALENCE_TEMP = -7.0
+DEFAULT_MAX_BACKUP_KW = 6.0
+DEFAULT_BASE_HEAT_OFFSET = 0
+DEFAULT_CHEAP_OFFSET_BOOST = 1
+DEFAULT_PEAK_OFFSET_CUT = -1
+DEFAULT_AUTO_ENABLE_ENTITIES = True
+
+# Hardware / optimizer safety bounds
+MIN_BIVALENCE_TEMP = -20.0
+MAX_BIVALENCE_TEMP = 5.0
+STEP_BIVALENCE_TEMP = 0.5
+
+MIN_OFFSET = -5
+MAX_OFFSET = 5
+
+OPTIMIZER_WRITE_COOLDOWN_SECONDS = 900  # 15 minutes EEPROM wear protection
+BUS_SATURATION_THRESHOLD = 35
+HISTORY_MAX_POINTS = 288  # 24 hours at 5-minute resolution
+NIBE_LOG_SET_MAX_SLOTS = 20
+DEFAULT_NIBE_MODEL_ID = 9350  # BA-SVM 10-200 / VVM320 firmware family
+
+
+@dataclass(frozen=True)
+class NibeRegisterSpec:
+    """Definition of a NIBE Modbus/NibeGW register for VVM320 / BA-SVM 10-200 + EB101."""
+
+    address: int
+    title: str
+    unit: str | None
+    size: str
+    factor: int
+    key: str
+    tier: int  # 1 = LOG.SET fast-push, 2 = slow-polled / writable control
+
+
+# Exact 20 single-slot registers (16-bit / 8-bit) verified against nibe vvm225_vvm320_vvm325.json
+LOG_SET_REGISTERS: tuple[NibeRegisterSpec, ...] = (
+    NibeRegisterSpec(40004, "BT1 Outdoor Temperature", "°C", "s16", 10, "bt1_outdoor", 1),
+    NibeRegisterSpec(40008, "BT2 Supply temp S1", "°C", "s16", 10, "bt2_supply", 1),
+    NibeRegisterSpec(40012, "EB100-EP14-BT3 Return temp", "°C", "s16", 10, "bt3_return", 1),
+    NibeRegisterSpec(43009, "Calc. Supply S1", "°C", "s16", 10, "calc_supply_s1", 1),
+    NibeRegisterSpec(40013, "BT7 HW Top", "°C", "s16", 10, "bt7_hw_top", 1),
+    NibeRegisterSpec(40014, "BT6 HW Load", "°C", "s16", 10, "bt6_hw_load", 1),
+    NibeRegisterSpec(40072, "BF1 EP14 Flow", "l/m", "s16", 10, "bf1_flow", 1),
+    NibeRegisterSpec(43005, "Degree Minutes (16 bit)", "DM", "s16", 10, "degree_minutes", 1),
+    NibeRegisterSpec(43084, "Int. el.add. Power", "kW", "s16", 100, "int_add_power", 1),
+    NibeRegisterSpec(43086, "Prio", None, "u8", 1, "prio", 1),
+    NibeRegisterSpec(43437, "Supply Pump Speed EP14", "%", "u8", 1, "supply_pump_speed", 1),
+    NibeRegisterSpec(44058, "EB101-EP14-BT12 Condensor Out", "°C", "s16", 10, "bt12_condenser_out", 1),
+    NibeRegisterSpec(44059, "EB101-EP14-BT14 Hot Gas Temp", "°C", "s16", 10, "bt14_hot_gas", 1),
+    NibeRegisterSpec(44363, "EB101-EP14-BT16 Evaporator", "°C", "s16", 10, "bt16_evaporator", 1),
+    NibeRegisterSpec(44701, "EB101-EP14 Actual Cpr Frequency Outdoor Unit", "Hz", "s16", 10, "cpr_freq", 1),
+    NibeRegisterSpec(44703, "EB101-EP14 Defrosting Outdoor Unit", None, "u8", 1, "defrosting", 1),
+    NibeRegisterSpec(44866, "EB101-EP14 Current Sensor", "A", "s16", 10, "eb101_current", 1),
+    NibeRegisterSpec(45001, "Alarm", None, "s16", 1, "alarm", 1),
+    NibeRegisterSpec(44075, "EB101-EP14 Alarm number", None, "u16", 1, "eb101_alarm", 1),
+    NibeRegisterSpec(44978, "EB101-EP14 Inverter Temperature", "°C", "s16", 10, "inverter_temp", 1),
+)
+
+# Tier 2: Slow-polled energy/start counters and writable optimization settings
+TIER2_REGISTERS: tuple[NibeRegisterSpec, ...] = (
+    NibeRegisterSpec(44308, "Heat Meter - Heat Cpr EP14", "kWh", "u32", 10, "hm_heat_cpr", 2),
+    NibeRegisterSpec(44300, "Heat Meter - Heat Cpr and Add EP14", "kWh", "u32", 10, "hm_heat_total", 2),
+    NibeRegisterSpec(44306, "Heat Meter - HW Cpr EP14", "kWh", "u32", 10, "hm_hw_cpr", 2),
+    NibeRegisterSpec(44298, "Heat Meter - HW Cpr and Add EP14", "kWh", "u32", 10, "hm_hw_total", 2),
+    NibeRegisterSpec(44069, "EB101-EP14 Compressor starts", None, "u32", 1, "cpr_starts", 2),
+    NibeRegisterSpec(47007, "Heat Curve S1", None, "s8", 1, "heat_curve_s1", 2),
+    NibeRegisterSpec(47011, "Heat Offset S1", None, "s8", 1, "heat_offset_s1", 2),
+    NibeRegisterSpec(47041, "Hot water comfort mode", None, "s8", 1, "hw_comfort_mode", 2),
+    NibeRegisterSpec(47206, "DM start heating", None, "s16", 1, "dm_start_heating", 2),
+    NibeRegisterSpec(47212, "Max int add. power", "kW", "s16", 100, "max_int_add_power", 2),
+    NibeRegisterSpec(47376, "Stop Temperature Additive", "°C", "s16", 10, "stop_temp_additive", 2),
+)
+
+ALL_RECOMMENDED_REGISTERS: tuple[NibeRegisterSpec, ...] = LOG_SET_REGISTERS + TIER2_REGISTERS
+REGISTER_BY_KEY: dict[str, NibeRegisterSpec] = {r.key: r for r in ALL_RECOMMENDED_REGISTERS}
+REGISTER_BY_ADDRESS: dict[int, NibeRegisterSpec] = {r.address: r for r in ALL_RECOMMENDED_REGISTERS}
+
+# Common NIBE BA-SVM / VVM320 / EB101 (F2040/AMS/HBS) alarm codes
+NIBE_ALARM_DESCRIPTIONS: dict[int, tuple[str, str]] = {
+    45: ("Low pressure / defrost / outdoor communication warning", "Ostrzeżenie niskiego ciśnienia / odszraniania / komunikacji EB101"),
+    51: ("Outdoor sensor BT1/BT28 fault", "Błąd czujnika zewnętrznego BT1/BT28"),
+    162: ("High condenser out temperature (BT12)", "Za wysoka temperatura na wyjściu skraplacza (BT12)"),
+    163: ("High condenser return temperature (BT3)", "Za wysoka temperatura powrotu skraplacza (BT3)"),
+    181: ("Communication lost with accessory / MODBUS40 / NibeGW", "Utrata komunikacji z akcesorium / MODBUS40 / NibeGW"),
+    220: ("Low flow / Flow sensor BF1 fault", "Zbyt niski przepływ lub błąd przepływomierza BF1"),
+    251: ("Communication fault EB101 outdoor unit", "Błąd komunikacji z jednostką zewnętrzną EB101"),
+    280: ("High pressure switch / pressostat tripped", "Zadziałał presostat wysokiego ciśnienia (HP)"),
+    281: ("Low pressure switch / refrigerant shortage", "Niskie ciśnienie czynnika (LP) — sprawdź szczelność / odszranianie"),
+    282: ("High compressor hot gas temperature (BT14)", "Za wysoka temperatura gorącego gazu sprężarki (BT14)"),
+    291: ("Outdoor unit inverter / compressor protection active", "Zabezpieczenie falownika / sprężarki jednostki zewnętrznej"),
+}

@@ -1,0 +1,161 @@
+/**
+ * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
+ */
+
+export const CARD_VERSION = "0.1.0";
+
+export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
+
+export const MODE_COLORS = {
+  space_heating: "#3b82f6",
+  dhw: "#f59e0b",
+  defrost: "#06b6d4",
+  immersion_only: "#ef4444",
+  cooling: "#6366f1",
+  idle: "#64748b",
+};
+
+export const I18N = {
+  en: {
+    title_default: "NIBE BA-SVM 10-200 Diagnostics",
+    status: {
+      optimal: "Optimal",
+      attention: "Tuning Suggested",
+      immersion_active: "Immersion Active!",
+      hardware_alert: "Hardware Alert",
+      warming_up: "Waiting for Telemetry",
+    },
+    modes: {
+      space_heating: "Space Heating",
+      dhw: "Hot Water (DHW)",
+      defrost: "Defrost",
+      immersion_only: "Immersion Only",
+      cooling: "Cooling",
+      idle: "Standby",
+    },
+    tabs: {
+      temps: "Temps & Cycles",
+      cop_energy: "COP & Energy",
+      brain: "DM & Compressor Hz",
+    },
+    kpi: {
+      cop_now: "Instant COP",
+      cop_24h: "24h COP",
+      heating_24h: "Heating 24h",
+      dhw_24h: "Hot Water 24h",
+      immersion_24h: "Immersion 24h",
+      delta_t: "Delta-T (BT2-BT3)",
+      cost_24h: "24h Est. Cost",
+      score: "Health Score",
+    },
+    telemetry: {
+      title: "Telemetry & USB LOG.SET",
+      ready: "LOG.SET registers enabled",
+      bus_ok: "RS485 bus healthy",
+      bus_high: "RS485 bus overloaded",
+      enable_btn: "Enable NIBE Entities",
+      download_btn: "Download LOG.SET",
+      usb_hint: "Copy LOG.SET to FAT32 USB -> NIBE Menu 7",
+    },
+    sections: {
+      recommendations: "Configuration Optimization",
+      no_recs: "No configuration bottlenecks detected right now.",
+      hardware: "Hardware Diagnostics & Extra Metrics",
+      no_alerts: "No hardware faults or alarms detected.",
+      optimizer: "Local G12w & PV Smart Optimizer",
+    },
+    metrics: {
+      carnot: "Carnot Efficiency",
+      flow: "Flow BF1",
+      hot_gas: "Hot Gas BT14",
+      evap_dep: "Evap. Depression",
+      starts_24h: "Starts 24h (Avg Run)",
+      defrosts_24h: "Defrosts 24h",
+      dhw_decay: "DHW Decay Rate",
+      g12w_cheap: "G12w Off-Peak Share",
+      cost_th: "Thermal Cost",
+      hdd_sig: "Thermal / HDD",
+    },
+    controls: {
+      master: "Smart Optimizer (Writes to NIBE)",
+      immersion_guard: "Block Immersion Above Bivalence",
+      g12w_shift: "G12w & FoxESS PV Thermal Shift",
+      bivalence: "Bivalence Temp (°C)",
+      boost: "Cheap Window Offset (+)",
+      base_off: "Base Offset S1",
+      expand: "Open Diagnostics Console",
+      close: "Close",
+    },
+  },
+  pl: {
+    title_default: "Diagnostyka NIBE BA-SVM 10-200",
+    status: {
+      optimal: "Optymalnie",
+      attention: "Sugerowana optymalizacja",
+      immersion_active: "Grzałka aktywna!",
+      hardware_alert: "Alert sprzętowy",
+      warming_up: "Oczekiwanie na dane",
+    },
+    modes: {
+      space_heating: "Ogrzewanie CO",
+      dhw: "Ciepła Woda (CWU)",
+      defrost: "Odszranianie",
+      immersion_only: "Tylko Grzałka",
+      cooling: "Chłodzenie",
+      idle: "Postój",
+    },
+    tabs: {
+      temps: "Temperatury i Cykle",
+      cop_energy: "COP i Energia kWh",
+      brain: "Stopniominuty i Hz",
+    },
+    kpi: {
+      cop_now: "Chwilowe COP",
+      cop_24h: "COP 24h",
+      heating_24h: "CO 24h (el.)",
+      dhw_24h: "CWU 24h (el.)",
+      immersion_24h: "Grzałka 24h",
+      delta_t: "Delta-T (BT2-BT3)",
+      cost_24h: "Koszt 24h",
+      score: "Ocena",
+    },
+    telemetry: {
+      title: "Telemetria i plik USB LOG.SET",
+      ready: "Aktywne rejestry LOG.SET",
+      bus_ok: "Magistrala RS485 OK",
+      bus_high: "Magistrala RS485 przeciążona",
+      enable_btn: "Włącz encje NIBE",
+      download_btn: "Pobierz LOG.SET",
+      usb_hint: "Skopiuj LOG.SET na pendrive FAT32 -> Menu 7",
+    },
+    sections: {
+      recommendations: "Optymalizacja konfiguracji NIBE",
+      no_recs: "Brak wykrytych problemów konfiguracyjnych.",
+      hardware: "Diagnostyka sprzętowa i metryki dodatkowe",
+      no_alerts: "Brak alarmów ani anomalii sprzętowych.",
+      optimizer: "Lokalny optymalizator G12w i PV",
+    },
+    metrics: {
+      carnot: "Sprawność Carnota",
+      flow: "Przepływ BF1",
+      hot_gas: "Gorący gaz BT14",
+      evap_dep: "Spadek parownika",
+      starts_24h: "Starty 24h (śr. cykl)",
+      defrosts_24h: "Defrosty 24h",
+      dhw_decay: "Stygnięcie CWU",
+      g12w_cheap: "Udział taryfy taniej",
+      cost_th: "Koszt 1 kWh ciepła",
+      hdd_sig: "Ciepło / HDD",
+    },
+    controls: {
+      master: "Inteligentny optymalizator (zapis NIBE)",
+      immersion_guard: "Blokuj grzałkę powyżej biwalencji",
+      g12w_shift: "Przesunięcie G12w i nadwyżek PV",
+      bivalence: "Temp. biwalentna (°C)",
+      boost: "Podbicie krzywej w tanim oknie (+)",
+      base_off: "Bazowe przesunięcie S1",
+      expand: "Otwórz konsolę diagnostyczną",
+      close: "Zamknij",
+    },
+  },
+};

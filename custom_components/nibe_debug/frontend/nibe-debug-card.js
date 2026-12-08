@@ -1,0 +1,1056 @@
+// frontend/src/constants.js
+var CARD_VERSION = "0.1.0";
+var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
+var MODE_COLORS = {
+  space_heating: "#3b82f6",
+  dhw: "#f59e0b",
+  defrost: "#06b6d4",
+  immersion_only: "#ef4444",
+  cooling: "#6366f1",
+  idle: "#64748b"
+};
+var I18N = {
+  en: {
+    title_default: "NIBE BA-SVM 10-200 Diagnostics",
+    status: {
+      optimal: "Optimal",
+      attention: "Tuning Suggested",
+      immersion_active: "Immersion Active!",
+      hardware_alert: "Hardware Alert",
+      warming_up: "Waiting for Telemetry"
+    },
+    modes: {
+      space_heating: "Space Heating",
+      dhw: "Hot Water (DHW)",
+      defrost: "Defrost",
+      immersion_only: "Immersion Only",
+      cooling: "Cooling",
+      idle: "Standby"
+    },
+    tabs: {
+      temps: "Temps & Cycles",
+      cop_energy: "COP & Energy",
+      brain: "DM & Compressor Hz"
+    },
+    kpi: {
+      cop_now: "Instant COP",
+      cop_24h: "24h COP",
+      heating_24h: "Heating 24h",
+      dhw_24h: "Hot Water 24h",
+      immersion_24h: "Immersion 24h",
+      delta_t: "Delta-T (BT2-BT3)",
+      cost_24h: "24h Est. Cost",
+      score: "Health Score"
+    },
+    telemetry: {
+      title: "Telemetry & USB LOG.SET",
+      ready: "LOG.SET registers enabled",
+      bus_ok: "RS485 bus healthy",
+      bus_high: "RS485 bus overloaded",
+      enable_btn: "Enable NIBE Entities",
+      download_btn: "Download LOG.SET",
+      usb_hint: "Copy LOG.SET to FAT32 USB -> NIBE Menu 7"
+    },
+    sections: {
+      recommendations: "Configuration Optimization",
+      no_recs: "No configuration bottlenecks detected right now.",
+      hardware: "Hardware Diagnostics & Extra Metrics",
+      no_alerts: "No hardware faults or alarms detected.",
+      optimizer: "Local G12w & PV Smart Optimizer"
+    },
+    metrics: {
+      carnot: "Carnot Efficiency",
+      flow: "Flow BF1",
+      hot_gas: "Hot Gas BT14",
+      evap_dep: "Evap. Depression",
+      starts_24h: "Starts 24h (Avg Run)",
+      defrosts_24h: "Defrosts 24h",
+      dhw_decay: "DHW Decay Rate",
+      g12w_cheap: "G12w Off-Peak Share",
+      cost_th: "Thermal Cost",
+      hdd_sig: "Thermal / HDD"
+    },
+    controls: {
+      master: "Smart Optimizer (Writes to NIBE)",
+      immersion_guard: "Block Immersion Above Bivalence",
+      g12w_shift: "G12w & FoxESS PV Thermal Shift",
+      bivalence: "Bivalence Temp (\xB0C)",
+      boost: "Cheap Window Offset (+)",
+      base_off: "Base Offset S1",
+      expand: "Open Diagnostics Console",
+      close: "Close"
+    }
+  },
+  pl: {
+    title_default: "Diagnostyka NIBE BA-SVM 10-200",
+    status: {
+      optimal: "Optymalnie",
+      attention: "Sugerowana optymalizacja",
+      immersion_active: "Grza\u0142ka aktywna!",
+      hardware_alert: "Alert sprz\u0119towy",
+      warming_up: "Oczekiwanie na dane"
+    },
+    modes: {
+      space_heating: "Ogrzewanie CO",
+      dhw: "Ciep\u0142a Woda (CWU)",
+      defrost: "Odszranianie",
+      immersion_only: "Tylko Grza\u0142ka",
+      cooling: "Ch\u0142odzenie",
+      idle: "Post\xF3j"
+    },
+    tabs: {
+      temps: "Temperatury i Cykle",
+      cop_energy: "COP i Energia kWh",
+      brain: "Stopniominuty i Hz"
+    },
+    kpi: {
+      cop_now: "Chwilowe COP",
+      cop_24h: "COP 24h",
+      heating_24h: "CO 24h (el.)",
+      dhw_24h: "CWU 24h (el.)",
+      immersion_24h: "Grza\u0142ka 24h",
+      delta_t: "Delta-T (BT2-BT3)",
+      cost_24h: "Koszt 24h",
+      score: "Ocena"
+    },
+    telemetry: {
+      title: "Telemetria i plik USB LOG.SET",
+      ready: "Aktywne rejestry LOG.SET",
+      bus_ok: "Magistrala RS485 OK",
+      bus_high: "Magistrala RS485 przeci\u0105\u017Cona",
+      enable_btn: "W\u0142\u0105cz encje NIBE",
+      download_btn: "Pobierz LOG.SET",
+      usb_hint: "Skopiuj LOG.SET na pendrive FAT32 -> Menu 7"
+    },
+    sections: {
+      recommendations: "Optymalizacja konfiguracji NIBE",
+      no_recs: "Brak wykrytych problem\xF3w konfiguracyjnych.",
+      hardware: "Diagnostyka sprz\u0119towa i metryki dodatkowe",
+      no_alerts: "Brak alarm\xF3w ani anomalii sprz\u0119towych.",
+      optimizer: "Lokalny optymalizator G12w i PV"
+    },
+    metrics: {
+      carnot: "Sprawno\u015B\u0107 Carnota",
+      flow: "Przep\u0142yw BF1",
+      hot_gas: "Gor\u0105cy gaz BT14",
+      evap_dep: "Spadek parownika",
+      starts_24h: "Starty 24h (\u015Br. cykl)",
+      defrosts_24h: "Defrosty 24h",
+      dhw_decay: "Stygni\u0119cie CWU",
+      g12w_cheap: "Udzia\u0142 taryfy taniej",
+      cost_th: "Koszt 1 kWh ciep\u0142a",
+      hdd_sig: "Ciep\u0142o / HDD"
+    },
+    controls: {
+      master: "Inteligentny optymalizator (zapis NIBE)",
+      immersion_guard: "Blokuj grza\u0142k\u0119 powy\u017Cej biwalencji",
+      g12w_shift: "Przesuni\u0119cie G12w i nadwy\u017Cek PV",
+      bivalence: "Temp. biwalentna (\xB0C)",
+      boost: "Podbicie krzywej w tanim oknie (+)",
+      base_off: "Bazowe przesuni\u0119cie S1",
+      expand: "Otw\xF3rz konsol\u0119 diagnostyczn\u0105",
+      close: "Zamknij"
+    }
+  }
+};
+
+// frontend/src/utils.js
+function getLang(hass) {
+  const code = String(hass?.language || "en").toLowerCase();
+  return code.startsWith("pl") ? "pl" : "en";
+}
+function t(lang) {
+  return I18N[lang] || I18N.en;
+}
+function fmtNum(val, decimals = 1, unit = "") {
+  if (val === null || val === void 0 || Number.isNaN(Number(val))) {
+    return "\u2014";
+  }
+  const str = Number(val).toFixed(decimals);
+  return unit ? `${str} ${unit}` : str;
+}
+function escapeHtml(str) {
+  return String(str ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function discoverDiagnosticEntity(hass) {
+  if (!hass?.states) return null;
+  for (const eid of Object.keys(hass.states)) {
+    if (eid.startsWith("sensor.") && eid.endsWith("_diagnostic_summary")) {
+      return eid;
+    }
+  }
+  return null;
+}
+function findCompanionEntities(hass, summaryEntityId) {
+  if (!hass?.states || !summaryEntityId) return {};
+  const base = summaryEntityId.replace(/^sensor\./, "").replace(/_diagnostic_summary$/, "");
+  const find = (domain, suffix) => {
+    const exact = `${domain}.${base}_${suffix}`;
+    if (hass.states[exact]) {
+      return { entity_id: exact, ...hass.states[exact] };
+    }
+    for (const eid of Object.keys(hass.states)) {
+      if (eid.startsWith(`${domain}.`) && eid.endsWith(`_${suffix}`)) {
+        return { entity_id: eid, ...hass.states[eid] };
+      }
+    }
+    return null;
+  };
+  return {
+    smartOptimizer: find("switch", "smart_optimizer"),
+    immersionGuard: find("switch", "immersion_guard"),
+    g12wShift: find("switch", "g12w_thermal_shift"),
+    bivalenceTemp: find("number", "bivalence_temperature"),
+    cheapOffsetBoost: find("number", "cheap_window_offset_boost"),
+    baseHeatOffset: find("number", "base_heat_offset"),
+    enableButton: find("button", "enable_core_nibe_entities"),
+    exportButton: find("button", "export_usb_log_set")
+  };
+}
+function downloadLogSetFile(content) {
+  if (!content || typeof document === "undefined") return false;
+  const blob = new Blob([content], { type: "text/plain;charset=ascii" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "LOG.SET";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  return true;
+}
+
+// frontend/src/charts.js
+function buildPolyline(points, width, height, pad, minVal, maxVal, accessor) {
+  const span = Math.max(1e-3, maxVal - minVal);
+  const usableW = width - pad * 2;
+  const usableH = height - pad * 2;
+  const coords = [];
+  points.forEach((pt, idx) => {
+    const val = accessor(pt);
+    if (val === null || val === void 0 || Number.isNaN(Number(val))) return;
+    const x = pad + (points.length > 1 ? idx / (points.length - 1) * usableW : usableW / 2);
+    const y = pad + usableH - (Number(val) - minVal) / span * usableH;
+    coords.push(`${x.toFixed(1)},${y.toFixed(1)}`);
+  });
+  return coords.join(" ");
+}
+function renderTimeTicks(points, width, height, pad) {
+  if (!points.length) return "";
+  const idxs = [0, Math.floor(points.length / 2), points.length - 1];
+  const unique = [...new Set(idxs)];
+  const usableW = width - pad * 2;
+  return unique.map((i) => {
+    const ts = points[i]?.ts;
+    if (!ts) return "";
+    const d = new Date(ts * 1e3);
+    const lbl = `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+    const x = pad + (points.length > 1 ? i / (points.length - 1) * usableW : usableW / 2);
+    return `<text x="${x.toFixed(1)}" y="${height - 2}" font-size="9" fill="#94a3b8" text-anchor="middle">${lbl}</text>`;
+  }).join("");
+}
+function renderCheapShading(points, width, height, pad) {
+  if (points.length < 2) return "";
+  const usableW = width - pad * 2;
+  const stepW = usableW / Math.max(1, points.length - 1);
+  return points.map((pt, idx) => {
+    if (!pt.cheap) return "";
+    const x = pad + idx * stepW;
+    return `<rect x="${x.toFixed(1)}" y="${pad}" width="${(stepW + 0.6).toFixed(1)}" height="${height - pad * 2}" fill="rgba(16, 185, 129, 0.08)"/>`;
+  }).join("");
+}
+function renderDiagnosticChart(history, tab, tr) {
+  const width = 640;
+  const height = 185;
+  const pad = 18;
+  const pts = Array.isArray(history) ? history : [];
+  if (!pts.length) {
+    return `<div class="chart-box"><div style="padding:24px;text-align:center;font-size:12px;color:var(--nd-muted)">${escapeHtml(tr.status.warming_up)}</div></div>`;
+  }
+  const cheapBg = renderCheapShading(pts, width, height, pad);
+  const timeTicks = renderTimeTicks(pts, width, height, pad);
+  if (tab === "cop_energy") {
+    const cops = pts.map((p) => p.cop).filter((v) => v !== null && v !== void 0);
+    const minC = 0;
+    const maxC = Math.max(6, ...cops.length ? cops : [5]);
+    const copLine = buildPolyline(pts, width, height, pad, minC, maxC, (p) => p.cop);
+    const elVals = pts.map((p) => p.el_kw).filter((v) => v !== null && v !== void 0);
+    const maxEl = Math.max(4, ...elVals.length ? elVals : [3]);
+    const elLine = buildPolyline(pts, width, height, pad, 0, maxEl, (p) => p.el_kw);
+    const addLine = buildPolyline(pts, width, height, pad, 0, maxEl, (p) => p.add_kw);
+    return `
+      <div class="chart-box">
+        <svg viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="none">
+          ${cheapBg}
+          <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="rgba(148,163,184,0.25)"/>
+          ${copLine ? `<polyline fill="none" stroke="#10b981" stroke-width="2.2" points="${copLine}"/>` : ""}
+          ${elLine ? `<polyline fill="none" stroke="#f59e0b" stroke-width="1.6" stroke-dasharray="4 3" points="${elLine}"/>` : ""}
+          ${addLine ? `<polyline fill="none" stroke="#ef4444" stroke-width="1.8" points="${addLine}"/>` : ""}
+          ${timeTicks}
+        </svg>
+        <div class="chart-legend">
+          <span><span class="dot" style="background:#10b981"></span>COP (0\u2013${fmtNum(maxC, 0)})</span>
+          <span><span class="dot" style="background:#f59e0b"></span>El. kW</span>
+          <span><span class="dot" style="background:#ef4444"></span>Immersion kW</span>
+          <span><span class="dot" style="background:rgba(16,185,129,0.45)"></span>G12w Off-Peak</span>
+        </div>
+      </div>
+    `;
+  }
+  if (tab === "brain") {
+    const dms = pts.map((p) => p.dm).filter((v) => v !== null && v !== void 0);
+    const minDm = Math.min(-500, ...dms.length ? dms : [-200]);
+    const maxDm = Math.max(100, ...dms.length ? dms : [50]);
+    const dmLine = buildPolyline(pts, width, height, pad, minDm, maxDm, (p) => p.dm);
+    const hzLine = buildPolyline(pts, width, height, pad, 0, 110, (p) => p.freq);
+    return `
+      <div class="chart-box">
+        <svg viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="none">
+          ${cheapBg}
+          <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="rgba(148,163,184,0.25)"/>
+          ${dmLine ? `<polyline fill="none" stroke="#8b5cf6" stroke-width="2.0" points="${dmLine}"/>` : ""}
+          ${hzLine ? `<polyline fill="none" stroke="#06b6d4" stroke-width="1.8" points="${hzLine}"/>` : ""}
+          ${timeTicks}
+        </svg>
+        <div class="chart-legend">
+          <span><span class="dot" style="background:#8b5cf6"></span>Degree Minutes (DM)</span>
+          <span><span class="dot" style="background:#06b6d4"></span>Compressor Hz (0\u2013110)</span>
+        </div>
+      </div>
+    `;
+  }
+  const allT = [];
+  pts.forEach((p) => {
+    [p.bt1, p.bt2, p.bt3, p.calc_s1, p.bt7].forEach((v) => {
+      if (v !== null && v !== void 0) allT.push(Number(v));
+    });
+  });
+  const minT = Math.min(-10, ...allT.length ? allT : [0]) - 2;
+  const maxT = Math.max(55, ...allT.length ? allT : [50]) + 2;
+  const bt1Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt1);
+  const calcLine = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.calc_s1);
+  const bt2Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt2);
+  const bt3Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt3);
+  const bt7Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt7);
+  const usableW = width - pad * 2;
+  const barW = usableW / Math.max(1, pts.length);
+  const modeStrip = pts.map((p, i) => {
+    const col = MODE_COLORS[p.mode] || MODE_COLORS.idle;
+    return `<rect x="${(pad + i * barW).toFixed(1)}" y="4" width="${(barW + 0.5).toFixed(1)}" height="5" fill="${col}" opacity="0.85"/>`;
+  }).join("");
+  return `
+    <div class="chart-box">
+      <svg viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="none">
+        ${modeStrip}
+        ${cheapBg}
+        ${bt1Line ? `<polyline fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="3 3" points="${bt1Line}"/>` : ""}
+        ${calcLine ? `<polyline fill="none" stroke="#06b6d4" stroke-width="1.5" stroke-dasharray="4 2" points="${calcLine}"/>` : ""}
+        ${bt2Line ? `<polyline fill="none" stroke="#ef4444" stroke-width="2.0" points="${bt2Line}"/>` : ""}
+        ${bt3Line ? `<polyline fill="none" stroke="#3b82f6" stroke-width="1.8" points="${bt3Line}"/>` : ""}
+        ${bt7Line ? `<polyline fill="none" stroke="#f59e0b" stroke-width="1.8" points="${bt7Line}"/>` : ""}
+        ${timeTicks}
+      </svg>
+      <div class="chart-legend">
+        <span><span class="dot" style="background:#ef4444"></span>BT2 Supply</span>
+        <span><span class="dot" style="background:#3b82f6"></span>BT3 Return</span>
+        <span><span class="dot" style="background:#06b6d4"></span>Calc S1</span>
+        <span><span class="dot" style="background:#f59e0b"></span>BT7 HW Top</span>
+        <span><span class="dot" style="background:#94a3b8"></span>BT1 Outdoor</span>
+      </div>
+    </div>
+  `;
+}
+
+// frontend/src/diagnostics-panel.js
+function renderDiagnosticsPanel({
+  attrs,
+  companions,
+  lang,
+  tr,
+  activeTab
+}) {
+  const live = attrs.live || {};
+  const e24 = attrs.energy_24h || {};
+  const cycles = attrs.cycles_24h || {};
+  const extra = attrs.extra_metrics || {};
+  const ready = attrs.telemetry_readiness || {};
+  const recs = Array.isArray(attrs.recommendations) ? attrs.recommendations : [];
+  const alerts = Array.isArray(attrs.hardware_alerts) ? attrs.hardware_alerts : [];
+  const opt = attrs.optimizer || {};
+  const busHealthy = !ready.bus_saturated;
+  const logSetCount = ready.log_set_enabled ?? 0;
+  const logSetTotal = ready.log_set_total ?? 20;
+  const renderSwitch = (entity, label, actionId, isOn) => {
+    if (!entity) return "";
+    return `
+      <div class="control-row">
+        <span>${escapeHtml(label)}</span>
+        <button class="toggle ${isOn ? "on" : ""}" data-action="toggle" data-entity="${escapeHtml(entity.entity_id)}" aria-label="${escapeHtml(label)}"></button>
+      </div>
+    `;
+  };
+  const renderNumber = (entity, label, val, min, max, step) => {
+    if (!entity) return "";
+    return `
+      <div class="control-row">
+        <span>${escapeHtml(label)}</span>
+        <input type="number" class="nd-num" data-entity="${escapeHtml(entity.entity_id)}" value="${escapeHtml(val)}" min="${min}" max="${max}" step="${step}" style="width:76px;background:var(--nd-surface);color:var(--nd-text);border:1px solid var(--nd-border);border-radius:6px;padding:4px 6px;font-size:12px;" />
+      </div>
+    `;
+  };
+  return `
+    <div class="banner">
+      <div class="banner-info">
+        <strong>${escapeHtml(tr.telemetry.title)}</strong>: ${logSetCount}/${logSetTotal} ${escapeHtml(tr.telemetry.ready)}
+        \xB7 <span style="color:${busHealthy ? "var(--nd-accent)" : "var(--nd-amber)"}">${escapeHtml(busHealthy ? tr.telemetry.bus_ok : tr.telemetry.bus_high)} (${ready.total_enabled_entities ?? 0})</span>
+        <div style="color:var(--nd-muted);font-size:11px;">${escapeHtml(tr.telemetry.usb_hint)}</div>
+      </div>
+      <div class="btn-row">
+        ${companions.enableButton ? `<button class="nd-btn" data-action="press" data-entity="${escapeHtml(companions.enableButton.entity_id)}">${escapeHtml(tr.telemetry.enable_btn)}</button>` : ""}
+        <button class="nd-btn primary" data-action="download-logset">${escapeHtml(tr.telemetry.download_btn)}</button>
+      </div>
+    </div>
+
+    <div class="tabs">
+      <button class="tab ${activeTab === "temps" ? "active" : ""}" data-action="tab" data-tab="temps">${escapeHtml(tr.tabs.temps)}</button>
+      <button class="tab ${activeTab === "cop_energy" ? "active" : ""}" data-action="tab" data-tab="cop_energy">${escapeHtml(tr.tabs.cop_energy)}</button>
+      <button class="tab ${activeTab === "brain" ? "active" : ""}" data-action="tab" data-tab="brain">${escapeHtml(tr.tabs.brain)}</button>
+    </div>
+
+    ${renderDiagnosticChart(attrs.history_24h, activeTab, tr)}
+
+    <div class="section-title">${escapeHtml(tr.sections.recommendations)} (${recs.length})</div>
+    ${recs.length ? recs.map((r) => {
+    const title = lang === "pl" ? r.title_pl || r.title_en : r.title_en;
+    const detail = lang === "pl" ? r.detail_pl || r.detail_en : r.detail_en;
+    return `
+                <div class="finding ${escapeHtml(r.severity || "info")}">
+                  <div class="finding-head">
+                    <span>${escapeHtml(title)}</span>
+                    <span class="finding-meta">${escapeHtml(r.menu_ref || "")} \xB7 Reg ${escapeHtml(r.register || "")}</span>
+                  </div>
+                  <div class="finding-body">${escapeHtml(detail)}</div>
+                </div>
+              `;
+  }).join("") : `<div class="finding info"><div class="finding-body">${escapeHtml(tr.sections.no_recs)}</div></div>`}
+
+    <div class="section-title">${escapeHtml(tr.sections.hardware)}</div>
+    ${alerts.length ? alerts.map((a) => {
+    const title = lang === "pl" ? a.title_pl || a.title_en : a.title_en;
+    const detail = lang === "pl" ? a.detail_pl || a.detail_en : a.detail_en;
+    return `
+                <div class="finding critical">
+                  <div class="finding-head">
+                    <span>${escapeHtml(title)}</span>
+                    <span class="finding-meta">Reg ${escapeHtml(a.register || "")}</span>
+                  </div>
+                  <div class="finding-body">${escapeHtml(detail)}</div>
+                </div>
+              `;
+  }).join("") : `<div class="finding info"><div class="finding-body">${escapeHtml(tr.sections.no_alerts)}</div></div>`}
+
+    <div class="metrics-grid">
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.carnot)}</div><div class="kpi-val">${fmtNum(extra.carnot_efficiency_pct, 1, "%")}</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.flow)}</div><div class="kpi-val">${fmtNum(live.bf1_flow, 1, "l/m")}</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.hot_gas)}</div><div class="kpi-val">${fmtNum(live.bt14_hot_gas, 1, "\xB0C")}</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.evap_dep)}</div><div class="kpi-val">${fmtNum(extra.evaporator_depression, 1, "\xB0C")}</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.starts_24h)}</div><div class="kpi-val">${cycles.starts_24h ?? 0} (${fmtNum(cycles.avg_run_min_24h, 0, "m")})</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.defrosts_24h)}</div><div class="kpi-val">${cycles.defrosts_24h ?? 0} (${fmtNum(cycles.defrost_time_pct_24h, 1, "%")})</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.dhw_decay)}</div><div class="kpi-val">${fmtNum(extra.dhw_decay_c_per_h, 2, "\xB0C/h")}</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.g12w_cheap)}</div><div class="kpi-val">${fmtNum(extra.cheap_share_pct, 1, "%")}</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.cost_th)}</div><div class="kpi-val">${fmtNum(extra.cost_per_kwh_th, 2, "PLN")}</div></div>
+    </div>
+
+    <div class="section-title">${escapeHtml(tr.sections.optimizer)}</div>
+    <div class="chart-box">
+      ${renderSwitch(companions.smartOptimizer, tr.controls.master, "smart_optimizer", opt.smart_optimizer)}
+      ${renderSwitch(companions.immersionGuard, tr.controls.immersion_guard, "immersion_guard", opt.immersion_guard)}
+      ${renderSwitch(companions.g12wShift, tr.controls.g12w_shift, "g12w_thermal_shift", opt.g12w_thermal_shift)}
+      ${renderNumber(companions.bivalenceTemp, tr.controls.bivalence, opt.bivalence_temp ?? -7, -20, 5, 0.5)}
+      ${renderNumber(companions.cheapOffsetBoost, tr.controls.boost, opt.cheap_offset_boost ?? 1, 0, 4, 1)}
+      ${renderNumber(companions.baseHeatOffset, tr.controls.base_off, opt.base_heat_offset ?? 0, -5, 5, 1)}
+    </div>
+  `;
+}
+
+// frontend/src/styles.js
+var CARD_STYLES = `
+  :host {
+    display: block;
+    font-family: var(--paper-font-body1_-_font-family, system-ui, -apple-system, sans-serif);
+    --nd-bg: var(--ha-card-background, var(--card-background-color, #111827));
+    --nd-surface: rgba(148, 163, 184, 0.08);
+    --nd-border: rgba(148, 163, 184, 0.18);
+    --nd-text: var(--primary-text-color, #f1f5f9);
+    --nd-muted: var(--secondary-text-color, #94a3b8);
+    --nd-accent: #10b981;
+    --nd-blue: #3b82f6;
+    --nd-amber: #f59e0b;
+    --nd-red: #ef4444;
+    --nd-cyan: #06b6d4;
+  }
+
+  ha-card {
+    background: var(--nd-bg);
+    color: var(--nd-text);
+    border-radius: var(--ha-card-border-radius, 16px);
+    border: 1px solid var(--nd-border);
+    padding: 16px;
+    overflow: hidden;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    margin-bottom: 14px;
+  }
+
+  .title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+
+  .icon-box {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(59, 130, 246, 0.14);
+    color: var(--nd-blue);
+    flex-shrink: 0;
+  }
+
+  .title {
+    font-size: 16px;
+    font-weight: 700;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+
+  .subtitle {
+    font-size: 12px;
+    color: var(--nd-muted);
+    margin-top: 2px;
+  }
+
+  .badge {
+    font-size: 11px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    letter-spacing: 0.02em;
+    white-space: nowrap;
+  }
+  .badge.optimal { background: rgba(16, 185, 129, 0.18); color: #10b981; }
+  .badge.attention { background: rgba(245, 158, 11, 0.18); color: #f59e0b; }
+  .badge.immersion_active,
+  .badge.hardware_alert { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
+  .badge.warming_up { background: rgba(148, 163, 184, 0.18); color: var(--nd-muted); }
+
+  .kpi-grid {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 14px;
+  }
+  @media (max-width: 600px) {
+    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  .kpi {
+    background: var(--nd-surface);
+    border: 1px solid var(--nd-border);
+    border-radius: 10px;
+    padding: 8px 10px;
+  }
+  .kpi-label {
+    font-size: 11px;
+    color: var(--nd-muted);
+  }
+  .kpi-val {
+    font-size: 16px;
+    font-weight: 700;
+    margin-top: 2px;
+  }
+  .kpi-val.good { color: var(--nd-accent); }
+  .kpi-val.warn { color: var(--nd-amber); }
+  .kpi-val.bad { color: var(--nd-red); }
+
+  .banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    background: var(--nd-surface);
+    border: 1px solid var(--nd-border);
+    border-radius: 12px;
+    padding: 10px 12px;
+    margin-bottom: 14px;
+  }
+
+  .banner-info {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .btn-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  button.nd-btn {
+    border: 1px solid var(--nd-border);
+    background: rgba(59, 130, 246, 0.14);
+    color: var(--nd-text);
+    font-size: 12px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    cursor: pointer;
+    transition: background 0.15s ease;
+  }
+  button.nd-btn:hover { background: rgba(59, 130, 246, 0.26); }
+  button.nd-btn.primary { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.4); }
+  button.nd-btn.primary:hover { background: rgba(16, 185, 129, 0.3); }
+
+  .tabs {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+  .tab {
+    padding: 5px 11px;
+    font-size: 12px;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid var(--nd-border);
+    background: transparent;
+    color: var(--nd-muted);
+    cursor: pointer;
+  }
+  .tab.active {
+    background: rgba(59, 130, 246, 0.2);
+    color: var(--nd-text);
+    border-color: rgba(59, 130, 246, 0.5);
+  }
+
+  .chart-box {
+    background: var(--nd-surface);
+    border: 1px solid var(--nd-border);
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 14px;
+  }
+  .chart-legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px;
+    font-size: 11px;
+    color: var(--nd-muted);
+    margin-top: 6px;
+  }
+  .dot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 4px;
+  }
+
+  .section-title {
+    font-size: 13px;
+    font-weight: 700;
+    margin: 12px 0 8px;
+    color: var(--nd-text);
+  }
+
+  .finding {
+    border-left: 3px solid var(--nd-amber);
+    background: var(--nd-surface);
+    border-radius: 8px;
+    padding: 8px 10px;
+    margin-bottom: 8px;
+    font-size: 12px;
+  }
+  .finding.critical { border-left-color: var(--nd-red); }
+  .finding.info { border-left-color: var(--nd-cyan); }
+  .finding-head {
+    display: flex;
+    justify-content: space-between;
+    gap: 8px;
+    font-weight: 700;
+  }
+  .finding-meta {
+    font-size: 11px;
+    color: var(--nd-accent);
+    white-space: nowrap;
+  }
+  .finding-body {
+    margin-top: 3px;
+    color: var(--nd-muted);
+    line-height: 1.35;
+  }
+
+  .metrics-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  @media (max-width: 600px) {
+    .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+
+  .control-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--nd-border);
+    font-size: 12px;
+  }
+  .control-row:last-child { border-bottom: none; }
+
+  .toggle {
+    width: 38px;
+    height: 20px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.35);
+    position: relative;
+    cursor: pointer;
+    border: none;
+    transition: background 0.15s;
+  }
+  .toggle.on { background: var(--nd-accent); }
+  .toggle::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 16px;
+    height: 16px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.15s;
+  }
+  .toggle.on::after { transform: translateX(18px); }
+
+  .modal-backdrop {
+    position: fixed;
+    inset: 0;
+    z-index: 9999;
+    background: rgba(2, 6, 23, 0.78);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 16px;
+  }
+  .modal-card {
+    background: var(--nd-bg);
+    color: var(--nd-text);
+    border: 1px solid var(--nd-border);
+    border-radius: 16px;
+    max-width: 820px;
+    width: 100%;
+    max-height: 90vh;
+    overflow-y: auto;
+    padding: 18px;
+  }
+`;
+
+// frontend/src/card.js
+var NibeDebugCard = class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = { layout: "expanded" };
+    this._activeTab = "temps";
+    this._modalOpen = false;
+  }
+  static getConfigElement() {
+    return document.createElement("nibe-debug-card-editor");
+  }
+  static getStubConfig() {
+    return { layout: "expanded" };
+  }
+  setConfig(config) {
+    this._config = {
+      ...config || {},
+      entity: config?.entity || void 0,
+      layout: config?.layout || "expanded"
+    };
+    if (this._hass) {
+      this.render();
+    }
+  }
+  set hass(hass) {
+    this._hass = hass;
+    this.render();
+  }
+  getCardSize() {
+    return this._config?.layout === "compact" ? 3 : 8;
+  }
+  _resolveEntityId() {
+    if (this._config?.entity && this._hass?.states?.[this._config.entity]) {
+      return this._config.entity;
+    }
+    return discoverDiagnosticEntity(this._hass);
+  }
+  _bindEvents(attrs) {
+    const root = this.shadowRoot;
+    if (!root) return;
+    root.querySelectorAll("[data-action]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const action = el.getAttribute("data-action");
+        if (action === "tab") {
+          this._activeTab = el.getAttribute("data-tab") || "temps";
+          this.render();
+        } else if (action === "download-logset") {
+          downloadLogSetFile(attrs.log_set_content || "");
+        } else if (action === "press") {
+          const entityId = el.getAttribute("data-entity");
+          if (entityId && this._hass) {
+            this._hass.callService("button", "press", { entity_id: entityId });
+          }
+        } else if (action === "toggle") {
+          const entityId = el.getAttribute("data-entity");
+          if (entityId && this._hass) {
+            this._hass.callService("switch", "toggle", { entity_id: entityId });
+          }
+        } else if (action === "open-modal") {
+          this._modalOpen = true;
+          this.render();
+        } else if (action === "close-modal") {
+          this._modalOpen = false;
+          this.render();
+        }
+      });
+    });
+    root.querySelectorAll("input.nd-num").forEach((input) => {
+      input.addEventListener("change", () => {
+        const entityId = input.getAttribute("data-entity");
+        const val = Number(input.value);
+        if (entityId && !Number.isNaN(val) && this._hass) {
+          this._hass.callService("number", "set_value", {
+            entity_id: entityId,
+            value: val
+          });
+        }
+      });
+    });
+  }
+  render() {
+    if (!this.shadowRoot) return;
+    const lang = getLang(this._hass);
+    const tr = t(lang);
+    const entityId = this._resolveEntityId();
+    const stateObj = entityId ? this._hass?.states?.[entityId] : null;
+    if (!stateObj) {
+      this.shadowRoot.innerHTML = `
+        <style>${CARD_STYLES}</style>
+        <ha-card>
+          <div class="header">
+            <div class="title-wrap">
+              <div class="icon-box">${PUMP_ICON}</div>
+              <div>
+                <div class="title">${escapeHtml(this._config?.name || tr.title_default)}</div>
+                <div class="subtitle">${escapeHtml(tr.status.warming_up)} (v${CARD_VERSION})</div>
+              </div>
+            </div>
+          </div>
+        </ha-card>
+      `;
+      return;
+    }
+    const attrs = stateObj.attributes || {};
+    const live = attrs.live || {};
+    const e24 = attrs.energy_24h || {};
+    const statusKey = stateObj.state || "warming_up";
+    const statusText = tr.status[statusKey] || statusKey;
+    const modeText = tr.modes[live.mode] || live.mode || "\u2014";
+    const title = this._config?.name || attrs.friendly_name || tr.title_default;
+    const companions = findCompanionEntities(this._hass, entityId);
+    const kpiStrip = `
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
+          <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtNum(live.cop, 2)}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
+          <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtNum(e24.cop_24h, 2)}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
+          <div class="kpi-val">${fmtNum(e24.heating_el_kwh, 1, "kWh")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
+          <div class="kpi-val">${fmtNum(e24.dhw_el_kwh, 1, "kWh")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
+          <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtNum(e24.immersion_el_kwh, 2, "kWh")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
+          <div class="kpi-val">${fmtNum(live.delta_t, 1, "\xB0C")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
+          <div class="kpi-val">${fmtNum(e24.cost_pln, 2, "PLN")}</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
+          <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}%</div>
+        </div>
+      </div>
+    `;
+    const isCompact = this._config?.layout === "compact";
+    const fullPanel = renderDiagnosticsPanel({
+      attrs,
+      companions,
+      lang,
+      tr,
+      activeTab: this._activeTab
+    });
+    this.shadowRoot.innerHTML = `
+      <style>${CARD_STYLES}</style>
+      <ha-card>
+        <div class="header">
+          <div class="title-wrap">
+            <div class="icon-box">${PUMP_ICON}</div>
+            <div>
+              <div class="title">${escapeHtml(title)}</div>
+              <div class="subtitle">${escapeHtml(modeText)} \xB7 BT1 ${fmtNum(live.bt1_outdoor, 1, "\xB0C")} \xB7 ${fmtNum(live.cpr_freq, 0, "Hz")} \xB7 DM ${fmtNum(live.degree_minutes, 0)}</div>
+            </div>
+          </div>
+          <span class="badge ${escapeHtml(statusKey)}">${escapeHtml(statusText)}</span>
+        </div>
+
+        ${kpiStrip}
+
+        ${isCompact ? `<button class="nd-btn primary" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>` : fullPanel}
+      </ha-card>
+      ${isCompact && this._modalOpen ? `
+        <div class="modal-backdrop" data-action="close-modal">
+          <div class="modal-card" onclick="event.stopPropagation()">
+            <div class="header">
+              <div class="title">${escapeHtml(title)}</div>
+              <button class="nd-btn" data-action="close-modal">${escapeHtml(tr.controls.close)}</button>
+            </div>
+            ${fullPanel}
+          </div>
+        </div>
+      ` : ""}
+    `;
+    this._bindEvents(attrs);
+  }
+};
+
+// frontend/src/editor.js
+var NibeDebugCardEditor = class extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._config = {};
+  }
+  setConfig(config) {
+    this._config = { ...config };
+    this._render();
+  }
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+  _emitChange(patch) {
+    this._config = { ...this._config, ...patch };
+    this.dispatchEvent(
+      new CustomEvent("config-changed", {
+        detail: { config: this._config },
+        bubbles: true,
+        composed: true
+      })
+    );
+  }
+  _render() {
+    const summaryEntities = Object.keys(this._hass?.states || {}).filter(
+      (eid) => eid.startsWith("sensor.") && eid.endsWith("_diagnostic_summary")
+    );
+    this.shadowRoot.innerHTML = `
+      <style>
+        .wrap { display: flex; flex-direction: column; gap: 12px; padding: 8px 0; font-family: inherit; }
+        label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; font-weight: 600; }
+        input, select { padding: 8px; border-radius: 8px; border: 1px solid rgba(148,163,184,0.3); background: transparent; color: inherit; font-size: 13px; }
+      </style>
+      <div class="wrap">
+        <label>
+          Diagnostic Summary Entity
+          <select id="entity">
+            <option value="">Auto-detect</option>
+            ${summaryEntities.map(
+      (eid) => `<option value="${eid}" ${this._config.entity === eid ? "selected" : ""}>${eid}</option>`
+    ).join("")}
+          </select>
+        </label>
+        <label>
+          Card Title (Optional)
+          <input id="name" type="text" value="${this._config.name || ""}" placeholder="NIBE BA-SVM 10-200" />
+        </label>
+        <label>
+          Layout
+          <select id="layout">
+            <option value="expanded" ${this._config.layout !== "compact" ? "selected" : ""}>Expanded (Full Console)</option>
+            <option value="compact" ${this._config.layout === "compact" ? "selected" : ""}>Compact (KPI Summary + Modal)</option>
+          </select>
+        </label>
+      </div>
+    `;
+    this.shadowRoot.getElementById("entity")?.addEventListener("change", (e) => {
+      const val = e.target.value;
+      this._emitChange(val ? { entity: val } : { entity: void 0 });
+    });
+    this.shadowRoot.getElementById("name")?.addEventListener("input", (e) => {
+      this._emitChange({ name: e.target.value });
+    });
+    this.shadowRoot.getElementById("layout")?.addEventListener("change", (e) => {
+      this._emitChange({ layout: e.target.value });
+    });
+  }
+};
+
+// frontend/src/index.js
+if (!customElements.get("nibe-debug-card")) {
+  customElements.define("nibe-debug-card", NibeDebugCard);
+}
+if (!customElements.get("nibe-debug-card-editor")) {
+  customElements.define("nibe-debug-card-editor", NibeDebugCardEditor);
+}
+window.customCards = window.customCards || [];
+if (!window.customCards.some((c) => c.type === "nibe-debug-card")) {
+  window.customCards.push({
+    type: "nibe-debug-card",
+    name: "NIBE BA-SVM Smart Debugger",
+    description: "Local-first COP, kWh split, cycle diagnostics, USB LOG.SET generator, and G12w/PV optimizer for NIBE heat pumps.",
+    preview: true,
+    documentationURL: "https://github.com/kujbol/nibe_debug"
+  });
+}
+console.info(
+  `%c NIBE-DEBUG-CARD %c v${CARD_VERSION} `,
+  "color:#fff;background:#0f172a;font-weight:700;padding:2px 6px;border-radius:4px 0 0 4px;",
+  "color:#0f172a;background:#10b981;font-weight:700;padding:2px 6px;border-radius:0 4px 4px 0;"
+);

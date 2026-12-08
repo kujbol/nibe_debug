@@ -1,0 +1,14 @@
+enable_recommended_entities:
+  name: Enable Recommended NIBE Entities
+  description: Automatically enables the curated 20 LOG.SET fast-push and 11 Tier-2 diagnostic/control entities in Home Assistant's Nibe Heat Pump integration.
+  fields:
+    include_tier2:
+      name: Include Tier-2 Registers
+      description: Also enable internal heat meters, compressor starts, and writable tuning registers.
+      default: true
+      selector:
+        boolean:
+
+generate_log_set:
+  name: Generate USB LOG.SET
+  description: Generates the 20-slot LOG.SET file for BA-SVM 10-200 / VVM320 + EB101 and writes it to <config>/www/LOG.SET.

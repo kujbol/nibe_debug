@@ -1,0 +1,107 @@
+"""Integration tests for NibeDebugCoordinator, platforms, services, and optimizer."""
+
+from unittest.mock import AsyncMock
+
+from homeassistant.helpers import entity_registry as er
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.nibe_debug.const import (
+    CONF_AUTO_ENABLE_ENTITIES,
+    CONF_BIVALENCE_TEMP,
+    CONF_NAME,
+    DOMAIN,
+)
+
+
+async def test_full_setup_entities_and_opt_in_optimizer(hass):
+    # Create mock NIBE Heat Pump entry & entities
+    nibe_entry = MockConfigEntry(domain="nibe_heatpump", title="VVM320", data={})
+    nibe_entry.add_to_hass(hass)
+
+    reg = er.async_get(hass)
+    s_bt1 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40004", config_entry=nibe_entry)
+    s_bt2 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40008", config_entry=nibe_entry)
+    s_bt3 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40012", config_entry=nibe_entry)
+    s_bf1 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40072", config_entry=nibe_entry)
+    s_hz = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44701", config_entry=nibe_entry)
+    s_cur = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44866", config_entry=nibe_entry)
+    s_prio = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-43086", config_entry=nibe_entry)
+    n_max_add = reg.async_get_or_create(
+        "number",
+        "nibe_heatpump",
+        f"{nibe_entry.entry_id}-47212",
+        config_entry=nibe_entry,
+        disabled_by=er.RegistryEntryDisabler.INTEGRATION,
+    )
+    n_offset = reg.async_get_or_create("number", "nibe_heatpump", f"{nibe_entry.entry_id}-47011", config_entry=nibe_entry)
+    sel_hw = reg.async_get_or_create("select", "nibe_heatpump", f"{nibe_entry.entry_id}-47041", config_entry=nibe_entry)
+
+    hass.states.async_set(s_bt1.entity_id, "2.5")
+    hass.states.async_set(s_bt2.entity_id, "33.5")
+    hass.states.async_set(s_bt3.entity_id, "28.0")
+    hass.states.async_set(s_bf1.entity_id, "17.5")
+    hass.states.async_set(s_hz.entity_id, "40.0")
+    hass.states.async_set(s_cur.entity_id, "7.0")
+    hass.states.async_set(s_prio.entity_id, "Heat")
+    hass.states.async_set(n_max_add.entity_id, "6.0")
+    hass.states.async_set(n_offset.entity_id, "2.0")
+    hass.states.async_set(sel_hw.entity_id, "Luxury", {"options": ["Economy", "Normal", "Luxury"]})
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="NIBE Debug",
+        data={
+            CONF_NAME: "NIBE Debug",
+            CONF_BIVALENCE_TEMP: -7.0,
+            CONF_AUTO_ENABLE_ENTITIES: True,
+        },
+    )
+    entry.add_to_hass(hass)
+
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    # Verify auto-enable activated disabled register 47212
+    assert er.async_get(hass).async_get(n_max_add.entity_id).disabled_by is None
+
+    # Verify diagnostic summary & COP sensors exist and computed live COP
+    summary = hass.states.get("sensor.nibe_debug_diagnostic_summary")
+    assert summary is not None
+    assert summary.state in ("optimal", "attention")
+    assert summary.attributes["live"]["delta_t"] == 5.5
+    assert summary.attributes["live"]["cop"] > 3.5
+
+    cop_sensor = hass.states.get("sensor.nibe_debug_instant_cop")
+    assert cop_sensor is not None and float(cop_sensor.state) > 3.5
+
+    # Verify Smart Optimizer defaults OFF (read-only safety)
+    opt_switch = hass.states.get("switch.nibe_debug_smart_optimizer")
+    assert opt_switch.state == "off"
+
+    # Register mock number/select service handlers and toggle smart_optimizer ON
+    number_calls = []
+    select_calls = []
+
+    async def _mock_number(call):
+        number_calls.append(dict(call.data))
+
+    async def _mock_select(call):
+        select_calls.append(dict(call.data))
+
+    hass.services.async_register("number", "set_value", _mock_number)
+    hass.services.async_register("select", "select_option", _mock_select)
+
+    await hass.services.async_call(
+        "switch",
+        "turn_on",
+        {"entity_id": "switch.nibe_debug_smart_optimizer"},
+        blocking=True,
+    )
+    await hass.async_block_till_done()
+
+    # At +2.5 C (> -7.0 C bivalence), immersion guard writes 0.0 to 47212!
+    assert any(c["entity_id"] == n_max_add.entity_id and c["value"] == 0.0 for c in number_calls)
+    assert len(select_calls) >= 1
+
+    # Clean unload
+    assert await hass.config_entries.async_unload(entry.entry_id)

@@ -1,0 +1,117 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Połącz pompę NIBE i telemetrię PV",
+        "description": "Powiąż encje NIBE VVM320 / BA-SVM oraz opcjonalne czujniki FoxESS PV/baterii dla lokalnej analizy COP, energii i optymalizacji G12w.",
+        "data": {
+          "name": "Nazwa urządzenia",
+          "climate_entity": "Encja klimatu NIBE (System S1)",
+          "water_heater_entity": "Encja CWU NIBE (Ciepła Woda)",
+          "external_power_entity": "Zewnętrzny licznik mocy pompy (opcjonalnie)",
+          "pv_power_entity": "Czujnik mocy PV FoxESS (opcjonalnie)",
+          "battery_soc_entity": "Czujnik SoC magazynu energii (opcjonalnie)",
+          "emitter_type": "Typ instalacji grzewczej"
+        }
+      },
+      "parameters": {
+        "title": "Taryfa G12w, biwalencja i optymalizator",
+        "description": "Skonfiguruj stawki energii, temperaturę odcięcia grzałki oraz automatyczne włączanie encji diagnostycznych.",
+        "data": {
+          "tariff_mode": "Taryfa energetyczna",
+          "cheap_price_pln": "Cena energii poza szczytem (PLN/kWh)",
+          "peak_price_pln": "Cena energii w szczycie (PLN/kWh)",
+          "grid_voltage": "Napięcie zasilania do obliczeń prądu (V)",
+          "bivalence_temp": "Temperatura odcięcia grzałki elektrycznej (°C)",
+          "max_backup_kw": "Dozwolona moc grzałki poniżej odcięcia (kW)",
+          "base_heat_offset": "Bazowe przesunięcie krzywej grzewczej S1",
+          "cheap_offset_boost": "Podbicie krzywej w tanim oknie / PV (+)",
+          "peak_offset_cut": "Obniżenie krzywej w drogim szczycie (-)",
+          "auto_enable_entities": "Automatycznie włącz zalecane encje diagnostyczne NIBE"
+        }
+      },
+      "reconfigure": {
+        "title": "Zmień powiązane encje",
+        "description": "Zaktualizuj encje NIBE lub FoxESS bez utraty zgromadzonej historii.",
+        "data": {
+          "name": "Nazwa urządzenia",
+          "climate_entity": "Encja klimatu NIBE (System S1)",
+          "water_heater_entity": "Encja CWU NIBE (Ciepła Woda)",
+          "external_power_entity": "Zewnętrzny licznik mocy pompy (opcjonalnie)",
+          "pv_power_entity": "Czujnik mocy PV FoxESS (opcjonalnie)",
+          "battery_soc_entity": "Czujnik SoC magazynu energii (opcjonalnie)",
+          "emitter_type": "Typ instalacji grzewczej"
+        }
+      }
+    },
+    "abort": {
+      "reconfigure_successful": "Konfiguracja zaktualizowana pomyślnie."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Opcje NIBE Smart Debugger",
+        "data": {
+          "tariff_mode": "Taryfa energetyczna",
+          "cheap_price_pln": "Cena energii poza szczytem (PLN/kWh)",
+          "peak_price_pln": "Cena energii w szczycie (PLN/kWh)",
+          "grid_voltage": "Napięcie zasilania do obliczeń prądu (V)",
+          "bivalence_temp": "Temperatura odcięcia grzałki elektrycznej (°C)",
+          "max_backup_kw": "Dozwolona moc grzałki poniżej odcięcia (kW)",
+          "base_heat_offset": "Bazowe przesunięcie krzywej grzewczej S1",
+          "cheap_offset_boost": "Podbicie krzywej w tanim oknie / PV (+)",
+          "peak_offset_cut": "Obniżenie krzywej w drogim szczycie (-)",
+          "auto_enable_entities": "Automatycznie włącz zalecane encje diagnostyczne NIBE"
+        }
+      }
+    }
+  },
+  "selector": {
+    "emitter_type": {
+      "options": {
+        "underfloor": "Ogrzewanie podłogowe (cel Delta-T 4–7 °C)",
+        "radiators": "Grzejniki (cel Delta-T 7–10 °C)",
+        "mixed": "Układ mieszany podłogówka + grzejniki (cel Delta-T 5–8.5 °C)"
+      }
+    },
+    "tariff_mode": {
+      "options": {
+        "g12w": "Polska taryfa G12w (22–06, 13–15 oraz weekendy tanio)",
+        "flat": "Taryfa stała (G11 — jedna stawka 24/7)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "diagnostic_summary": { "name": "Podsumowanie diagnostyki" },
+      "instant_cop": { "name": "Chwilowe COP" },
+      "cop_24h": { "name": "COP 24h" },
+      "heating_energy": { "name": "Energia CO (ogrzewanie)" },
+      "dhw_energy": { "name": "Energia CWU (ciepła woda)" },
+      "immersion_energy": { "name": "Energia grzałki elektrycznej" },
+      "thermal_output": { "name": "Oddane ciepło (kWh th)" },
+      "delta_t": { "name": "Delta-T zasilanie-powrót" },
+      "compressor_starts_24h": { "name": "Starty sprężarki 24h" },
+      "efficiency_score": { "name": "Ocena efektywności" }
+    },
+    "binary_sensor": {
+      "hardware_problem": { "name": "Problem sprzętowy" },
+      "immersion_active": { "name": "Grzałka elektryczna aktywna" }
+    },
+    "switch": {
+      "smart_optimizer": { "name": "Inteligentny optymalizator" },
+      "immersion_guard": { "name": "Blokada grzałki powyżej biwalencji" },
+      "g12w_thermal_shift": { "name": "Przesunięcie G12w i nadwyżki PV" }
+    },
+    "number": {
+      "bivalence_temperature": { "name": "Temperatura biwalentna grzałki" },
+      "cheap_window_offset_boost": { "name": "Podbicie krzywej w tanim oknie" },
+      "base_heat_offset": { "name": "Bazowe przesunięcie krzywej S1" }
+    },
+    "button": {
+      "enable_core_nibe_entities": { "name": "Włącz zalecane encje NIBE" },
+      "export_usb_log_set": { "name": "Eksportuj plik LOG.SET na USB" }
+    }
+  }
+}

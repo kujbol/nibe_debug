@@ -1,0 +1,117 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect NIBE Heat Pump & Solar Telemetry",
+        "description": "Link your NIBE VVM320 / BA-SVM entities and optional FoxESS solar/battery sensors for local-first COP, energy, and tariff optimization.",
+        "data": {
+          "name": "Device Name",
+          "climate_entity": "NIBE Climate Entity (System S1)",
+          "water_heater_entity": "NIBE Hot Water Entity",
+          "external_power_entity": "External Electrical Power Meter (Optional)",
+          "pv_power_entity": "Solar PV Power Sensor (Optional)",
+          "battery_soc_entity": "Home Battery SoC Sensor (Optional)",
+          "emitter_type": "Heating Emitter Type"
+        }
+      },
+      "parameters": {
+        "title": "Tariff, Bivalence & Tuning Defaults",
+        "description": "Configure electricity tariff rates, immersion heater cutoff temperature, and automatic entity activation.",
+        "data": {
+          "tariff_mode": "Electricity Tariff Profile",
+          "cheap_price_pln": "Off-Peak Electricity Price (PLN/kWh)",
+          "peak_price_pln": "Peak Electricity Price (PLN/kWh)",
+          "grid_voltage": "Supply Voltage for Current Calculation (V)",
+          "bivalence_temp": "Immersion Heater Cutoff Outdoor Temp (°C)",
+          "max_backup_kw": "Allowed Immersion Power Below Cutoff (kW)",
+          "base_heat_offset": "Base Heat Curve Offset S1",
+          "cheap_offset_boost": "Cheap / PV Window Offset Boost (+)",
+          "peak_offset_cut": "Peak Window Offset Trim (-)",
+          "auto_enable_entities": "Auto-enable recommended NIBE diagnostic entities"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure Linked Entities",
+        "description": "Update NIBE, power meter, or FoxESS sensors without losing accumulated history.",
+        "data": {
+          "name": "Device Name",
+          "climate_entity": "NIBE Climate Entity (System S1)",
+          "water_heater_entity": "NIBE Hot Water Entity",
+          "external_power_entity": "External Electrical Power Meter (Optional)",
+          "pv_power_entity": "Solar PV Power Sensor (Optional)",
+          "battery_soc_entity": "Home Battery SoC Sensor (Optional)",
+          "emitter_type": "Heating Emitter Type"
+        }
+      }
+    },
+    "abort": {
+      "reconfigure_successful": "Configuration updated successfully."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "NIBE Smart Debugger Options",
+        "data": {
+          "tariff_mode": "Electricity Tariff Profile",
+          "cheap_price_pln": "Off-Peak Electricity Price (PLN/kWh)",
+          "peak_price_pln": "Peak Electricity Price (PLN/kWh)",
+          "grid_voltage": "Supply Voltage for Current Calculation (V)",
+          "bivalence_temp": "Immersion Heater Cutoff Outdoor Temp (°C)",
+          "max_backup_kw": "Allowed Immersion Power Below Cutoff (kW)",
+          "base_heat_offset": "Base Heat Curve Offset S1",
+          "cheap_offset_boost": "Cheap / PV Window Offset Boost (+)",
+          "peak_offset_cut": "Peak Window Offset Trim (-)",
+          "auto_enable_entities": "Auto-enable recommended NIBE diagnostic entities"
+        }
+      }
+    }
+  },
+  "selector": {
+    "emitter_type": {
+      "options": {
+        "underfloor": "Underfloor Heating (Target Delta-T 4–7 °C)",
+        "radiators": "Radiators (Target Delta-T 7–10 °C)",
+        "mixed": "Mixed Underfloor + Radiators (Target Delta-T 5–8.5 °C)"
+      }
+    },
+    "tariff_mode": {
+      "options": {
+        "g12w": "Polish G12w (22–06, 13–15 & Weekends Cheap)",
+        "flat": "Flat Rate (24/7 Single Price)"
+      }
+    }
+  },
+  "entity": {
+    "sensor": {
+      "diagnostic_summary": { "name": "Diagnostic Summary" },
+      "instant_cop": { "name": "Instant COP" },
+      "cop_24h": { "name": "24h COP" },
+      "heating_energy": { "name": "Heating Energy" },
+      "dhw_energy": { "name": "Hot Water Energy" },
+      "immersion_energy": { "name": "Immersion Heater Energy" },
+      "thermal_output": { "name": "Thermal Heat Output" },
+      "delta_t": { "name": "Supply Return Delta-T" },
+      "compressor_starts_24h": { "name": "Compressor Starts 24h" },
+      "efficiency_score": { "name": "Efficiency Score" }
+    },
+    "binary_sensor": {
+      "hardware_problem": { "name": "Hardware Problem" },
+      "immersion_active": { "name": "Immersion Heater Active" }
+    },
+    "switch": {
+      "smart_optimizer": { "name": "Smart Optimizer" },
+      "immersion_guard": { "name": "Immersion Heater Guard" },
+      "g12w_thermal_shift": { "name": "G12w & PV Thermal Shift" }
+    },
+    "number": {
+      "bivalence_temperature": { "name": "Bivalence Temperature" },
+      "cheap_window_offset_boost": { "name": "Cheap Window Offset Boost" },
+      "base_heat_offset": { "name": "Base Heat Offset S1" }
+    },
+    "button": {
+      "enable_core_nibe_entities": { "name": "Enable Core NIBE Entities" },
+      "export_usb_log_set": { "name": "Export USB LOG.SET" }
+    }
+  }
+}

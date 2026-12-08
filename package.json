@@ -1,0 +1,14 @@
+{
+  "name": "nibe-debug-card",
+  "version": "0.1.0",
+  "description": "Lovelace companion diagnostic & optimizer card for Home Assistant NIBE Smart Debugger",
+  "type": "module",
+  "scripts": {
+    "test": "node --test frontend/tests/*.test.js",
+    "build": "esbuild frontend/src/index.js --bundle --format=esm --target=es2022 --outfile=custom_components/nibe_debug/frontend/nibe-debug-card.js",
+    "build:min": "esbuild frontend/src/index.js --bundle --format=esm --target=es2022 --minify --outfile=custom_components/nibe_debug/frontend/nibe-debug-card.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2"
+  }
+}
