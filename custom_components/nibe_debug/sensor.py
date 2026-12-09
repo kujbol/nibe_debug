@@ -179,6 +179,9 @@ class NibeCop24hSensor(_NibeDebugBaseSensor):
             "dhw_cop_24h": e24.get("dhw_cop_24h"),
             "total_el_kwh_24h": e24.get("total_el_kwh"),
             "total_th_kwh_24h": e24.get("total_th_kwh"),
+            "cop_window_hours": e24.get("cop_window_hours"),
+            "cop_el_kwh": e24.get("cop_el_kwh"),
+            "cop_th_kwh": e24.get("cop_th_kwh"),
         }
 
 

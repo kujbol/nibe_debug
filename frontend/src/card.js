@@ -162,6 +162,7 @@ export class NibeDebugCard extends HTMLElement {
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
           <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtNum(e24.cop_24h, 2)}</div>
+          ${e24.cop_window_hours != null ? `<div class="kpi-sub">${fmtNum(e24.cop_window_hours, 1, "h")}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>

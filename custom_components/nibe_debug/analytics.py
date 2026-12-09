@@ -113,6 +113,12 @@ class EnergyAccumulators:
     defrost_el_kwh: float = 0.0
     heating_th_kwh: float = 0.0
     dhw_th_kwh: float = 0.0
+    cop_heating_el_kwh: float = 0.0
+    cop_heating_th_kwh: float = 0.0
+    cop_dhw_el_kwh: float = 0.0
+    cop_dhw_th_kwh: float = 0.0
+    cop_defrost_el_kwh: float = 0.0
+    cop_valid_hours: float = 0.0
     g12w_cheap_el_kwh: float = 0.0
     g12w_peak_el_kwh: float = 0.0
     pv_covered_el_kwh: float = 0.0
@@ -356,6 +362,13 @@ def compute_instant_metrics(
     )
 
 
+def is_cop_valid_step(metrics: InstantMetrics) -> bool:
+    """Return False when the unit draws power in heating/DHW mode but no thermal estimate exists."""
+    if metrics.mode in ("space_heating", "dhw") and metrics.electrical_kw >= 0.3 and metrics.thermal_kw <= 0.0:
+        return False
+    return True
+
+
 def integrate_energy_step(
     acc: EnergyAccumulators,
     metrics: InstantMetrics,
@@ -384,6 +397,17 @@ def integrate_energy_step(
     else:
         acc.heating_el_kwh += el_kwh
         acc.heating_th_kwh += th_kwh
+
+    if is_cop_valid_step(metrics):
+        acc.cop_valid_hours += dt_h
+        if metrics.mode == "dhw":
+            acc.cop_dhw_el_kwh += el_kwh
+            acc.cop_dhw_th_kwh += th_kwh
+        elif metrics.mode == "defrost":
+            acc.cop_defrost_el_kwh += el_kwh
+        else:
+            acc.cop_heating_el_kwh += el_kwh
+            acc.cop_heating_th_kwh += th_kwh
 
     acc.immersion_el_kwh += imm_kwh
 

@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.3.0";
+var CARD_VERSION = "0.3.1";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -1037,6 +1037,7 @@ var NibeDebugCard = class extends HTMLElement {
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
           <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtNum(e24.cop_24h, 2)}</div>
+          ${e24.cop_window_hours != null ? `<div class="kpi-sub">${fmtNum(e24.cop_window_hours, 1, "h")}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>

@@ -1,5 +1,6 @@
 """Tests for NIBE thermodynamic, G12w tariff, cycle, and hardware fault analytics."""
 
+from dataclasses import replace
 from datetime import datetime
 
 from custom_components.nibe_debug.analytics import (
@@ -260,3 +261,32 @@ def test_night_setback_recommendation():
         tz=tz,
     )
     assert "night_setback_in_cheap_tariff" in {r["id"] for r in recs}
+
+
+def test_cop_window_excludes_steps_without_thermal_data():
+    snap = TelemetrySnapshot(
+        bt1_outdoor=2.0,
+        bt2_supply=34.0,
+        bt3_return=28.5,
+        bt12_condenser_out=34.0,
+        calc_supply_s1=33.5,
+        bf1_flow=18.0,
+        cpr_freq=45.0,
+        eb101_current=7.8,
+        supply_pump_speed=80.0,
+        int_add_power=0.0,
+        prio="Heat",
+        defrosting="No",
+    )
+    dt_now = datetime(2026, 12, 9, 14, 0)
+    metrics = compute_instant_metrics(snap, dt_now, {"grid_voltage": 230.0})
+    invalid_metrics = replace(metrics, thermal_kw=0.0)
+
+    acc = EnergyAccumulators()
+    integrate_energy_step(acc, metrics, snap, dt_seconds=900.0)
+    integrate_energy_step(acc, invalid_metrics, snap, dt_seconds=900.0)
+
+    assert acc.heating_el_kwh > acc.cop_heating_el_kwh
+    assert abs(acc.heating_el_kwh - 2.0 * acc.cop_heating_el_kwh) < 1e-6
+    assert acc.cop_valid_hours == 0.25
+    assert abs((acc.cop_heating_th_kwh / acc.cop_heating_el_kwh) - metrics.cop) < 0.1

@@ -84,12 +84,17 @@ async def test_full_setup_entities_and_opt_in_optimizer(hass):
     coordinator.accumulators.dhw_el_kwh = 1.0
     coordinator.accumulators.heating_th_kwh = 15.0
     coordinator.accumulators.dhw_th_kwh = 3.0
+    coordinator.accumulators.cop_heating_el_kwh = 4.0
+    coordinator.accumulators.cop_dhw_el_kwh = 1.0
+    coordinator.accumulators.cop_heating_th_kwh = 15.0
+    coordinator.accumulators.cop_dhw_th_kwh = 3.0
     coordinator.accumulators.hdd_accumulated = 5.0
     await coordinator._async_evaluate_and_publish(run_optimizer=False)
 
     summary = hass.states.get("sensor.nibe_debug_diagnostic_summary")
     assert summary.attributes["extra_metrics"]["heating_share_pct"] == 80.0
     assert summary.attributes["extra_metrics"]["dhw_share_pct"] == 20.0
+    assert summary.attributes["energy_24h"]["cop_24h"] == 3.6
     assert summary.attributes["calibration"]["power_source"] == "eb101_current"
 
     # Register mock number/select service handlers and toggle smart_optimizer ON

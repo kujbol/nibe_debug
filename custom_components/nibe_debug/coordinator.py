@@ -228,6 +228,12 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "defrost_el_kwh",
                 "heating_th_kwh",
                 "dhw_th_kwh",
+                "cop_heating_el_kwh",
+                "cop_heating_th_kwh",
+                "cop_dhw_el_kwh",
+                "cop_dhw_th_kwh",
+                "cop_defrost_el_kwh",
+                "cop_valid_hours",
                 "g12w_cheap_el_kwh",
                 "g12w_peak_el_kwh",
                 "pv_covered_el_kwh",
@@ -549,12 +555,31 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return round(max(0.0, current_val), 3)
             return round(max(0.0, current_val - float(baseline.get(field_name, 0.0))), 3)
 
+        cop_baseline = None
+        for item in self.energy_snapshots_24h:
+            if item.get("ts", 0) >= cutoff and "cop_heating_el" in item:
+                cop_baseline = item
+                break
+
+        def cop_delta(field_name: str, current_val: float) -> float:
+            if cop_baseline is None:
+                return round(max(0.0, current_val), 3)
+            return round(max(0.0, current_val - float(cop_baseline.get(field_name, 0.0))), 3)
+
         heat_el = delta("heating_el", self.accumulators.heating_el_kwh)
         dhw_el = delta("dhw_el", self.accumulators.dhw_el_kwh)
         imm_el = delta("immersion_el", self.accumulators.immersion_el_kwh)
         defrost_el = delta("defrost_el", self.accumulators.defrost_el_kwh)
         heat_th = delta("heating_th", self.accumulators.heating_th_kwh)
         dhw_th = delta("dhw_th", self.accumulators.dhw_th_kwh)
+        c_heat_el = cop_delta("cop_heating_el", self.accumulators.cop_heating_el_kwh)
+        c_heat_th = cop_delta("cop_heating_th", self.accumulators.cop_heating_th_kwh)
+        c_dhw_el = cop_delta("cop_dhw_el", self.accumulators.cop_dhw_el_kwh)
+        c_dhw_th = cop_delta("cop_dhw_th", self.accumulators.cop_dhw_th_kwh)
+        c_def_el = cop_delta("cop_defrost_el", self.accumulators.cop_defrost_el_kwh)
+        cop_window_h = cop_delta("cop_valid_h", self.accumulators.cop_valid_hours)
+        c_total_el = round(c_heat_el + c_dhw_el + c_def_el, 3)
+        c_total_th = round(c_heat_th + c_dhw_th, 3)
         cheap_el = delta("g12w_cheap", self.accumulators.g12w_cheap_el_kwh)
         peak_el = delta("g12w_peak", self.accumulators.g12w_peak_el_kwh)
         pv_el = delta("pv_covered", self.accumulators.pv_covered_el_kwh)
@@ -568,9 +593,9 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         heating_share_pct = round((heat_el / total_el) * 100.0, 1) if total_el > 0.05 else None
         dhw_share_pct = round((dhw_el / total_el) * 100.0, 1) if total_el > 0.05 else None
 
-        cop_24h = round(total_th / total_el, 2) if total_el >= 0.2 and total_th > 0 else None
-        heat_cop = round(heat_th / heat_el, 2) if heat_el >= 0.2 and heat_th > 0 else None
-        dhw_cop = round(dhw_th / dhw_el, 2) if dhw_el >= 0.1 and dhw_th > 0 else None
+        cop_24h = round(c_total_th / c_total_el, 2) if c_total_el >= 0.2 and c_total_th > 0 else None
+        heat_cop = round(c_heat_th / c_heat_el, 2) if c_heat_el >= 0.2 and c_heat_th > 0 else None
+        dhw_cop = round(c_dhw_th / c_dhw_el, 2) if c_dhw_el >= 0.1 and c_dhw_th > 0 else None
 
         cheap_plus_peak = cheap_el + peak_el
         cheap_share = round((cheap_el / cheap_plus_peak) * 100.0, 1) if cheap_plus_peak > 0.05 else None
@@ -667,6 +692,9 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "cop_24h": cop_24h,
             "heating_cop_24h": heat_cop,
             "dhw_cop_24h": dhw_cop,
+            "cop_window_hours": round(cop_window_h, 2),
+            "cop_el_kwh": c_total_el,
+            "cop_th_kwh": c_total_th,
             "g12w_cheap_el_kwh": cheap_el,
             "g12w_peak_el_kwh": peak_el,
             "cheap_share_pct": cheap_share,
@@ -728,6 +756,12 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "defrost_el": self.accumulators.defrost_el_kwh,
             "heating_th": self.accumulators.heating_th_kwh,
             "dhw_th": self.accumulators.dhw_th_kwh,
+            "cop_heating_el": self.accumulators.cop_heating_el_kwh,
+            "cop_heating_th": self.accumulators.cop_heating_th_kwh,
+            "cop_dhw_el": self.accumulators.cop_dhw_el_kwh,
+            "cop_dhw_th": self.accumulators.cop_dhw_th_kwh,
+            "cop_defrost_el": self.accumulators.cop_defrost_el_kwh,
+            "cop_valid_h": self.accumulators.cop_valid_hours,
             "g12w_cheap": self.accumulators.g12w_cheap_el_kwh,
             "g12w_peak": self.accumulators.g12w_peak_el_kwh,
             "pv_covered": self.accumulators.pv_covered_el_kwh,
