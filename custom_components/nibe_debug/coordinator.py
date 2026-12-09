@@ -10,6 +10,7 @@ from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -36,6 +37,7 @@ from .analytics import (
 )
 from .const import (
     ALL_RECOMMENDED_REGISTERS,
+    BUS_SATURATION_THRESHOLD,
     CONF_AUTO_ENABLE_ENTITIES,
     CONF_BASE_HEAT_OFFSET,
     CONF_BATTERY_SOC_ENTITY,
@@ -49,6 +51,7 @@ from .const import (
     CONF_MAX_BACKUP_KW,
     CONF_NAME,
     CONF_NIBE_ENTRY_ID,
+    CONF_NOMINAL_FLOW_L_MIN,
     CONF_PEAK_OFFSET_CUT,
     CONF_PEAK_PRICE_PLN,
     CONF_PV_POWER_ENTITY,
@@ -64,6 +67,7 @@ from .const import (
     DEFAULT_MAX_BACKUP_KW,
     DEFAULT_NAME,
     DEFAULT_NIBE_MODEL_ID,
+    DEFAULT_NOMINAL_FLOW_L_MIN,
     DEFAULT_PEAK_OFFSET_CUT,
     DEFAULT_PEAK_PRICE_PLN,
     DEFAULT_TARIFF_MODE,
@@ -228,10 +232,13 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "g12w_peak_el_kwh",
                 "pv_covered_el_kwh",
                 "total_cost_pln",
+                "gross_cost_pln",
                 "hdd_accumulated",
             ):
                 if field_name in acc_data and isinstance(acc_data[field_name], (int, float)):
                     setattr(self.accumulators, field_name, float(acc_data[field_name]))
+            if "gross_cost_pln" not in acc_data:
+                self.accumulators.gross_cost_pln = self.accumulators.total_cost_pln
 
         if isinstance(stored.get("history_24h"), list):
             self.history_24h = stored["history_24h"][-HISTORY_MAX_POINTS:]
@@ -251,7 +258,16 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.defrost_events = [float(x) for x in stored["defrost_events"][-100:]]
 
         if isinstance(stored.get("baseline_snapshot"), dict):
-            self.baseline_snapshot = stored["baseline_snapshot"]
+            snap_b = stored["baseline_snapshot"]
+            # Auto-heal premature <2h null baseline snapshots from initial install
+            if (
+                (snap_b.get("sample_hours") or 0.0) < 2.0
+                and snap_b.get("cop_24h") is None
+                and snap_b.get("el_kwh_per_hdd") is None
+            ):
+                self.baseline_snapshot = None
+            else:
+                self.baseline_snapshot = snap_b
 
         saved_settings = stored.get("settings")
         if isinstance(saved_settings, dict):
@@ -377,6 +393,19 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         battery_soc = _parse_float(
             self.hass.states.get(soc_id).state if soc_id and self.hass.states.get(soc_id) else None
         )
+        grid_import_kw = None
+        if isinstance(pv_id, str) and "pv_power_" in pv_id:
+            suffix = pv_id.split("pv_power_", 1)[1]
+            grid_import_kw = _parse_power_kw(
+                self.hass.states.get(f"sensor.{suffix}_grid_consumption")
+            )
+
+        hm_heat = self._read_reg_float(42395)
+        if hm_heat is None or hm_heat <= 0.0:
+            hm_heat = self._read_reg_float(44300)
+        hm_hw = self._read_reg_float(42393)
+        if hm_hw is None or hm_hw <= 0.0:
+            hm_hw = self._read_reg_float(44298)
 
         return TelemetrySnapshot(
             bt1_outdoor=self._read_reg_float(40004),
@@ -400,9 +429,9 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             eb101_alarm=_parse_int(self._read_reg_str(44075)),
             inverter_temp=self._read_reg_float(44978),
             hm_heat_cpr=self._read_reg_float(44308),
-            hm_heat_total=self._read_reg_float(44300),
+            hm_heat_total=hm_heat,
             hm_hw_cpr=self._read_reg_float(44306),
-            hm_hw_total=self._read_reg_float(44298),
+            hm_hw_total=hm_hw,
             cpr_starts=_parse_int(self._read_reg_str(44069)),
             heat_curve_s1=self._read_reg_float(47007),
             heat_offset_s1=self._read_reg_float(47011),
@@ -415,6 +444,16 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             external_power_kw=external_power_kw,
             pv_power_kw=pv_power_kw,
             battery_soc=battery_soc,
+            bt63_supply=self._read_reg_float(40121),
+            bt25_supply=self._read_reg_float(40071),
+            eb101_bt3_return=self._read_reg_float(44055),
+            eb101_charge_pump_speed=self._read_reg_float(44396),
+            eb101_calc_power=self._read_reg_float(44706),
+            hm_sys_heat_total=self._read_reg_float(42439),
+            hm_sys_hw_total=self._read_reg_float(42437),
+            cpr_tot_hours=self._read_reg_float(44071),
+            cpr_hw_hours=self._read_reg_float(44073),
+            grid_import_kw=grid_import_kw,
         )
 
     def _effective_analytics_config(self) -> dict[str, Any]:
@@ -425,6 +464,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "cheap_price_pln": float(self.config_data.get(CONF_CHEAP_PRICE_PLN, DEFAULT_CHEAP_PRICE_PLN)),
             "peak_price_pln": float(self.config_data.get(CONF_PEAK_PRICE_PLN, DEFAULT_PEAK_PRICE_PLN)),
             "grid_voltage": float(self.config_data.get(CONF_GRID_VOLTAGE, DEFAULT_GRID_VOLTAGE)),
+            "nominal_flow_l_min": float(self.config_data.get(CONF_NOMINAL_FLOW_L_MIN, DEFAULT_NOMINAL_FLOW_L_MIN)),
             "bivalence_temp": float(self.settings["bivalence_temp"]),
         }
 
@@ -436,7 +476,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         dt_seconds: float,
     ) -> None:
         """Track compressor start/stop edges, defrost edges, icing, and 3-way valve anomalies."""
-        cpr_running = (snap.cpr_freq or 0.0) >= 15.0 or metrics.mode in ("space_heating", "dhw")
+        cpr_running = (snap.cpr_freq or 0.0) >= 15.0 or metrics.mode in ("space_heating", "dhw", "defrost")
         if cpr_running and not self._prev_cpr_running:
             self.start_events.append(now_ts)
             self._current_run_start_ts = now_ts
@@ -519,6 +559,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         peak_el = delta("g12w_peak", self.accumulators.g12w_peak_el_kwh)
         pv_el = delta("pv_covered", self.accumulators.pv_covered_el_kwh)
         cost_pln = round(delta("cost_pln", self.accumulators.total_cost_pln), 2)
+        gross_cost_pln = round(delta("gross_cost_pln", self.accumulators.gross_cost_pln), 2)
         hdd = round(delta("hdd", self.accumulators.hdd_accumulated), 3)
 
         total_el = round(heat_el + dhw_el + defrost_el, 3)
@@ -557,19 +598,27 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else metrics.carnot_efficiency_pct
         )
 
-        # Cross-check calculated thermal kWh against NIBE internal Heat Meters (44300 + 44298)
+        # Cross-check calculated thermal kWh against NIBE internal Heat Meters (EB101 42395/42393 or System 42439/42437)
         nibe_hm_th_kwh: float | None = None
         agreement_pct: float | None = None
         cal_status = "collecting"
+        hm_heat_cur = snap.hm_heat_total if (snap.hm_heat_total or 0) > 0 else snap.hm_sys_heat_total
+        hm_hw_cur = snap.hm_hw_total if (snap.hm_hw_total or 0) > 0 else snap.hm_sys_hw_total
         if baseline is not None:
             hm_heat_d = 0.0
             hm_hw_d = 0.0
             has_hm = False
-            if snap.hm_heat_total is not None and baseline.get("hm_heat_total") is not None:
-                hm_heat_d = max(0.0, snap.hm_heat_total - float(baseline["hm_heat_total"]))
+            base_heat = baseline.get("hm_heat_total")
+            if base_heat is None or base_heat == 0:
+                base_heat = baseline.get("hm_sys_heat_total")
+            base_hw = baseline.get("hm_hw_total")
+            if base_hw is None or base_hw == 0:
+                base_hw = baseline.get("hm_sys_hw_total")
+            if hm_heat_cur is not None and base_heat is not None:
+                hm_heat_d = max(0.0, hm_heat_cur - float(base_heat))
                 has_hm = True
-            if snap.hm_hw_total is not None and baseline.get("hm_hw_total") is not None:
-                hm_hw_d = max(0.0, snap.hm_hw_total - float(baseline["hm_hw_total"]))
+            if hm_hw_cur is not None and base_hw is not None:
+                hm_hw_d = max(0.0, hm_hw_cur - float(base_hw))
                 has_hm = True
             if has_hm:
                 nibe_hm_th_kwh = round(hm_heat_d + hm_hw_d, 2)
@@ -583,10 +632,25 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "nibe_hm_th_kwh": nibe_hm_th_kwh,
             "calculated_th_kwh": total_th,
             "power_source": metrics.power_source,
+            "thermal_source": metrics.thermal_source,
             "flow_sensor_ok": bool(
-                snap.bf1_flow is not None and (snap.bf1_flow > 1.0 or metrics.mode == "idle")
+                (snap.bf1_flow is not None and snap.bf1_flow > 1.0)
+                or (snap.eb101_charge_pump_speed is not None and snap.eb101_charge_pump_speed > 0)
             ),
         }
+
+        hw_cpr_starts_24h: int | None = None
+        if (
+            baseline is not None
+            and snap.cpr_starts is not None
+            and baseline.get("cpr_starts") is not None
+            and snap.cpr_starts >= int(baseline["cpr_starts"])
+        ):
+            hw_cpr_starts_24h = int(snap.cpr_starts - int(baseline["cpr_starts"]))
+
+        lifetime_avg_run_min: float | None = None
+        if snap.cpr_starts and snap.cpr_starts > 0 and snap.cpr_tot_hours and snap.cpr_tot_hours > 0:
+            lifetime_avg_run_min = round((snap.cpr_tot_hours * 60.0) / snap.cpr_starts, 1)
 
         return {
             "sample_hours": sample_hours,
@@ -609,12 +673,18 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "peak_share_pct": peak_share,
             "pv_covered_el_kwh": pv_el,
             "cost_pln": cost_pln,
+            "gross_cost_pln": gross_cost_pln,
             "cost_per_kwh_th": cost_per_kwh_th,
             "thermal_kwh_per_hdd": thermal_per_hdd,
             "hdd_24h": hdd,
             "el_kwh_per_hdd": el_kwh_per_hdd,
             "avg_outdoor_c": avg_outdoor_c,
             "avg_carnot_efficiency_pct": avg_carnot_pct,
+            "hw_cpr_starts_24h": hw_cpr_starts_24h,
+            "lifetime_cpr_starts": snap.cpr_starts,
+            "lifetime_cpr_hours": snap.cpr_tot_hours,
+            "lifetime_dhw_hours": snap.cpr_hw_hours,
+            "lifetime_avg_run_min": lifetime_avg_run_min,
             "calibration": calibration,
         }
 
@@ -633,8 +703,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.history_24h.append({
             "ts": int(now_ts),
             "bt1": snap.bt1_outdoor,
-            "bt2": snap.bt2_supply,
-            "bt3": snap.bt3_return,
+            "bt2": metrics.effective_supply,
+            "bt3": metrics.effective_return,
             "calc_s1": snap.calc_supply_s1,
             "bt7": snap.bt7_hw_top,
             "dm": snap.degree_minutes,
@@ -662,9 +732,13 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "g12w_peak": self.accumulators.g12w_peak_el_kwh,
             "pv_covered": self.accumulators.pv_covered_el_kwh,
             "cost_pln": self.accumulators.total_cost_pln,
+            "gross_cost_pln": self.accumulators.gross_cost_pln,
             "hdd": self.accumulators.hdd_accumulated,
             "hm_heat_total": snap.hm_heat_total,
             "hm_hw_total": snap.hm_hw_total,
+            "hm_sys_heat_total": snap.hm_sys_heat_total,
+            "hm_sys_hw_total": snap.hm_sys_hw_total,
+            "cpr_starts": snap.cpr_starts,
         })
         self.energy_snapshots_24h = [
             p for p in self.energy_snapshots_24h if p["ts"] >= cutoff_24h
@@ -816,6 +890,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.defrost_events,
             now_ts,
         )
+        if energy_24h.get("hw_cpr_starts_24h") is not None:
+            cycles.starts_24h = int(energy_24h["hw_cpr_starts_24h"])
 
         current_summary = self._build_current_comparison_summary(energy_24h, cycles)
         baseline_comparison = compute_baseline_comparison(
@@ -830,12 +906,19 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "total_enabled_entities": discovery.total_enabled_entities,
             "missing_log_set_registers": discovery.missing_log_set_registers,
             "disabled_recommended_count": len(discovery.disabled_recommended_entities),
-            "bus_saturated": discovery.total_enabled_entities > 35,
+            "bus_saturated": discovery.total_enabled_entities > BUS_SATURATION_THRESHOLD,
             "nibe_entry_ids": discovery.nibe_entry_ids,
         }
 
         recommendations = generate_recommendations(
-            snap, metrics, cycles, energy_24h, telemetry_info, cfg
+            snap,
+            metrics,
+            cycles,
+            energy_24h,
+            telemetry_info,
+            cfg,
+            history=self.history_24h,
+            tz=dt_now.tzinfo,
         )
         hardware_alerts = detect_hardware_faults(
             snap,
@@ -847,7 +930,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         telemetry_ready = any(
             v is not None
-            for v in (snap.bt1_outdoor, snap.bt2_supply, snap.bt3_return, snap.cpr_freq, snap.prio)
+            for v in (snap.bt1_outdoor, metrics.effective_supply, metrics.effective_return, snap.cpr_freq, snap.prio)
         )
         health_score, status_key = compute_health_score(
             hardware_alerts, recommendations, metrics, telemetry_ready
@@ -886,6 +969,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "baseline_snapshot": self.baseline_snapshot,
             "baseline_comparison": baseline_comparison,
             "calibration": calibration,
+            "companion_entities": self._resolve_companion_entities(),
             "optimizer": {
                 **self.settings,
                 "last_action": self._last_optimizer_action,
@@ -895,6 +979,19 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "updated_at": dt_now.isoformat(),
         }
         self.async_set_updated_data(payload)
+
+    def _resolve_companion_entities(self) -> dict[str, str]:
+        """Resolve exact entity_ids created for this config entry from Entity Registry."""
+        registry = er.async_get(self.hass)
+        prefix = f"{self.entry.entry_id}_"
+        mapping: dict[str, str] = {}
+        for item in registry.entities.values():
+            if item.config_entry_id != self.entry.entry_id:
+                continue
+            uid = str(item.unique_id or "")
+            if uid.startswith(prefix):
+                mapping[uid[len(prefix) :]] = item.entity_id
+        return mapping
 
     def _build_current_comparison_summary(
         self,

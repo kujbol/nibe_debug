@@ -118,7 +118,7 @@ def test_recommendations_and_hardware_fault_detection():
         metrics,
         cycles,
         energy_24h={"peak_share_pct": 60.0, "dhw_el_kwh": 7.5, "dhw_share_pct": 35.0},
-        telemetry_info={"total_enabled_entities": 42},
+        telemetry_info={"total_enabled_entities": 45},
         config={"bivalence_temp": -7.0},
     )
     rec_ids = {r["id"] for r in recs}
@@ -182,3 +182,81 @@ def test_baseline_comparison_calculates_weather_normalized_savings():
     assert comp["metrics"]["cop_24h"]["improved"] is True
     assert comp["metrics"]["immersion_el_kwh"]["delta"] == -3.0
     assert compute_baseline_comparison(None, current) is None
+
+
+def test_eb101_cop_fallbacks_and_pv_cost_offset():
+    # Case 1: No BF1 flow, EB101 BT12 condenser supply + BT3 return + EB101 charge pump %
+    snap_pump = TelemetrySnapshot(
+        bt1_outdoor=3.0,
+        bt12_condenser_out=32.5,
+        bt3_return=27.5,
+        calc_supply_s1=32.0,
+        eb101_charge_pump_speed=65.0,
+        cpr_freq=42.0,
+        eb101_current=6.8,
+        prio="Heat",
+    )
+    m_pump = compute_instant_metrics(snap_pump, datetime(2026, 12, 9, 12, 0), {"nominal_flow_l_min": 20.0})
+    assert m_pump.thermal_source == "pump_delta_t_estimate"
+    assert m_pump.delta_t == 5.0
+    assert m_pump.effective_supply == 32.5
+    assert m_pump.cop is not None and 2.5 <= m_pump.cop <= 5.5
+
+    # Case 2: No flow and no pump speed -> AMS10 compressor efficiency map
+    snap_map = TelemetrySnapshot(
+        bt1_outdoor=4.0,
+        calc_supply_s1=33.0,
+        bt12_condenser_out=33.5,
+        cpr_freq=35.0,
+        eb101_current=5.5,
+        prio="Heat",
+    )
+    m_map = compute_instant_metrics(snap_map, datetime(2026, 12, 9, 12, 0))
+    assert m_map.thermal_source == "ams10_compressor_map"
+    assert m_map.cop is not None and m_map.cop >= 3.0
+
+    # PV surplus waives grid net cost while tracking gross cost
+    acc = EnergyAccumulators()
+    snap_pv = TelemetrySnapshot(
+        bt1_outdoor=6.0,
+        bt12_condenser_out=31.0,
+        bt3_return=26.5,
+        cpr_freq=30.0,
+        eb101_current=5.0,
+        eb101_charge_pump_speed=60.0,
+        pv_power_kw=3.5,
+        battery_soc=85.0,
+        prio="Heat",
+    )
+    m_pv = compute_instant_metrics(snap_pv, datetime(2026, 12, 9, 11, 0))
+    integrate_energy_step(acc, m_pv, snap_pv, dt_seconds=900.0, config={"peak_price_pln": 1.25})
+    assert acc.total_cost_pln == 0.0
+    assert acc.gross_cost_pln > 0.25
+
+
+def test_night_setback_recommendation():
+    tz = datetime.now().astimezone().tzinfo
+    history = []
+    # 5 overnight points in cheap G12w window with night setback active (calc_s1 <= 17.5, idle)
+    for hour in (1, 2, 3, 4, 5):
+        ts = datetime(2026, 12, 9, hour, 30, tzinfo=tz).timestamp()
+        history.append({"ts": ts, "mode": "idle", "calc_s1": 15.0, "dm": -20})
+    # 4 morning peak points struggling to recover (dm <= -180, space_heating)
+    for idx, hour in enumerate((7, 8, 9, 10)):
+        ts = datetime(2026, 12, 9, hour, 15 + idx, tzinfo=tz).timestamp()
+        history.append({"ts": ts, "mode": "space_heating", "calc_s1": 34.0, "dm": -260})
+
+    snap = TelemetrySnapshot(bt1_outdoor=2.0, bt2_supply=34.0, bt3_return=29.0, cpr_freq=50.0, prio="Heat")
+    metrics = compute_instant_metrics(snap, datetime(2026, 12, 9, 10, 0, tzinfo=tz))
+    cycles = CycleSummary(starts_1h=1, starts_24h=8, avg_run_min_24h=45.0, defrosts_24h=1)
+    recs = generate_recommendations(
+        snap,
+        metrics,
+        cycles,
+        energy_24h={"peak_share_pct": 30.0, "sample_hours": 24.0},
+        telemetry_info={"total_enabled_entities": 20},
+        config={"bivalence_temp": -7.0},
+        history=history,
+        tz=tz,
+    )
+    assert "night_setback_in_cheap_tariff" in {r["id"] for r in recs}

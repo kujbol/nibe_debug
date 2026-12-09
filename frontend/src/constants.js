@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.2.0";
+export const CARD_VERSION = "0.3.0";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -41,10 +41,10 @@ export const I18N = {
     kpi: {
       cop_now: "Instant COP",
       cop_24h: "24h COP",
-      heating_24h: "Heating 24h",
-      dhw_24h: "Hot Water 24h",
+      heating_24h: "Heating El. 24h",
+      dhw_24h: "Hot Water El. 24h",
       immersion_24h: "Immersion 24h",
-      delta_t: "Delta-T (BT2-BT3)",
+      delta_t: "Delta-T (Supply-Ret)",
       cost_24h: "24h Est. Cost",
       score: "Health Score",
     },
@@ -66,10 +66,10 @@ export const I18N = {
     },
     metrics: {
       carnot: "Carnot Efficiency",
-      flow: "Flow BF1",
+      flow: "Flow / Charge Pump",
       hot_gas: "Hot Gas BT14",
       evap_dep: "Evap. Depression",
-      starts_24h: "Starts 24h (Avg Run)",
+      starts_24h: "Starts 24h (Lifetime)",
       defrosts_24h: "Defrosts 24h",
       dhw_decay: "DHW Decay Rate",
       g12w_cheap: "G12w Off-Peak Share",
@@ -89,8 +89,9 @@ export const I18N = {
     validation: {
       title: "Measurement Validation & Before/After",
       power_src: "Power source",
-      flow_ok: "BF1 Flow OK",
-      flow_wait: "BF1 Flow waiting",
+      thermal_src: "Thermal est.",
+      flow_ok: "Flow / Pump OK",
+      flow_wait: "Flow / Pump waiting",
       hm_check: "NIBE Heat Meter match",
       collecting: "Collecting 24h delta...",
       save_btn: "Save Baseline (Day 1)",
@@ -138,10 +139,10 @@ export const I18N = {
     kpi: {
       cop_now: "Chwilowe COP",
       cop_24h: "COP 24h",
-      heating_24h: "CO 24h (el.)",
-      dhw_24h: "CWU 24h (el.)",
+      heating_24h: "CO 24h (prąd)",
+      dhw_24h: "CWU 24h (prąd)",
       immersion_24h: "Grzałka 24h",
-      delta_t: "Delta-T (BT2-BT3)",
+      delta_t: "Delta-T (Zasil.-Powr.)",
       cost_24h: "Koszt 24h",
       score: "Ocena",
     },
@@ -163,10 +164,10 @@ export const I18N = {
     },
     metrics: {
       carnot: "Sprawność Carnota",
-      flow: "Przepływ BF1",
+      flow: "Przepływ / Pompa ład.",
       hot_gas: "Gorący gaz BT14",
       evap_dep: "Spadek parownika",
-      starts_24h: "Starty 24h (śr. cykl)",
+      starts_24h: "Starty 24h (Suma)",
       defrosts_24h: "Defrosty 24h",
       dhw_decay: "Stygnięcie CWU",
       g12w_cheap: "Udział taryfy taniej",
@@ -186,8 +187,9 @@ export const I18N = {
     validation: {
       title: "Walidacja pomiaru i porównanie Przed / Po",
       power_src: "Źródło mocy",
-      flow_ok: "Przepływ BF1 OK",
-      flow_wait: "Oczekiwanie na BF1",
+      thermal_src: "Estymacja ciepła",
+      flow_ok: "Przepływ / Pompa OK",
+      flow_wait: "Oczekiwanie na przepływ",
       hm_check: "Zgodność z licznikiem NIBE",
       collecting: "Zbieranie delty 24h...",
       save_btn: "Zapisz Baseline (Dzień 1)",

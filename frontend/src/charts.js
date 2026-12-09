@@ -157,8 +157,8 @@ export function renderDiagnosticChart(history, tab, tr) {
         ${timeTicks}
       </svg>
       <div class="chart-legend">
-        <span><span class="dot" style="background:#ef4444"></span>BT2 Supply</span>
-        <span><span class="dot" style="background:#3b82f6"></span>BT3 Return</span>
+        <span><span class="dot" style="background:#ef4444"></span>Supply (BT2/BT12)</span>
+        <span><span class="dot" style="background:#3b82f6"></span>Return (BT3)</span>
         <span><span class="dot" style="background:#06b6d4"></span>Calc S1</span>
         <span><span class="dot" style="background:#f59e0b"></span>BT7 HW Top</span>
         <span><span class="dot" style="background:#94a3b8"></span>BT1 Outdoor</span>

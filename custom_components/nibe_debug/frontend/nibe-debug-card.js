@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.2.0";
+var CARD_VERSION = "0.3.0";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -35,10 +35,10 @@ var I18N = {
     kpi: {
       cop_now: "Instant COP",
       cop_24h: "24h COP",
-      heating_24h: "Heating 24h",
-      dhw_24h: "Hot Water 24h",
+      heating_24h: "Heating El. 24h",
+      dhw_24h: "Hot Water El. 24h",
       immersion_24h: "Immersion 24h",
-      delta_t: "Delta-T (BT2-BT3)",
+      delta_t: "Delta-T (Supply-Ret)",
       cost_24h: "24h Est. Cost",
       score: "Health Score"
     },
@@ -60,10 +60,10 @@ var I18N = {
     },
     metrics: {
       carnot: "Carnot Efficiency",
-      flow: "Flow BF1",
+      flow: "Flow / Charge Pump",
       hot_gas: "Hot Gas BT14",
       evap_dep: "Evap. Depression",
-      starts_24h: "Starts 24h (Avg Run)",
+      starts_24h: "Starts 24h (Lifetime)",
       defrosts_24h: "Defrosts 24h",
       dhw_decay: "DHW Decay Rate",
       g12w_cheap: "G12w Off-Peak Share",
@@ -83,8 +83,9 @@ var I18N = {
     validation: {
       title: "Measurement Validation & Before/After",
       power_src: "Power source",
-      flow_ok: "BF1 Flow OK",
-      flow_wait: "BF1 Flow waiting",
+      thermal_src: "Thermal est.",
+      flow_ok: "Flow / Pump OK",
+      flow_wait: "Flow / Pump waiting",
       hm_check: "NIBE Heat Meter match",
       collecting: "Collecting 24h delta...",
       save_btn: "Save Baseline (Day 1)",
@@ -132,10 +133,10 @@ var I18N = {
     kpi: {
       cop_now: "Chwilowe COP",
       cop_24h: "COP 24h",
-      heating_24h: "CO 24h (el.)",
-      dhw_24h: "CWU 24h (el.)",
+      heating_24h: "CO 24h (pr\u0105d)",
+      dhw_24h: "CWU 24h (pr\u0105d)",
       immersion_24h: "Grza\u0142ka 24h",
-      delta_t: "Delta-T (BT2-BT3)",
+      delta_t: "Delta-T (Zasil.-Powr.)",
       cost_24h: "Koszt 24h",
       score: "Ocena"
     },
@@ -157,10 +158,10 @@ var I18N = {
     },
     metrics: {
       carnot: "Sprawno\u015B\u0107 Carnota",
-      flow: "Przep\u0142yw BF1",
+      flow: "Przep\u0142yw / Pompa \u0142ad.",
       hot_gas: "Gor\u0105cy gaz BT14",
       evap_dep: "Spadek parownika",
-      starts_24h: "Starty 24h (\u015Br. cykl)",
+      starts_24h: "Starty 24h (Suma)",
       defrosts_24h: "Defrosty 24h",
       dhw_decay: "Stygni\u0119cie CWU",
       g12w_cheap: "Udzia\u0142 taryfy taniej",
@@ -180,8 +181,9 @@ var I18N = {
     validation: {
       title: "Walidacja pomiaru i por\xF3wnanie Przed / Po",
       power_src: "\u0179r\xF3d\u0142o mocy",
-      flow_ok: "Przep\u0142yw BF1 OK",
-      flow_wait: "Oczekiwanie na BF1",
+      thermal_src: "Estymacja ciep\u0142a",
+      flow_ok: "Przep\u0142yw / Pompa OK",
+      flow_wait: "Oczekiwanie na przep\u0142yw",
       hm_check: "Zgodno\u015B\u0107 z licznikiem NIBE",
       collecting: "Zbieranie delty 24h...",
       save_btn: "Zapisz Baseline (Dzie\u0144 1)",
@@ -235,26 +237,37 @@ function discoverDiagnosticEntity(hass) {
 }
 function findCompanionEntities(hass, summaryEntityId) {
   if (!hass?.states || !summaryEntityId) return {};
+  const summaryState = hass.states[summaryEntityId];
+  const companionMap = summaryState?.attributes?.companion_entities || {};
   const base = summaryEntityId.replace(/^sensor\./, "").replace(/_diagnostic_summary$/, "");
-  const find = (domain, suffix) => {
-    const exact = `${domain}.${base}_${suffix}`;
-    if (hass.states[exact]) {
-      return { entity_id: exact, ...hass.states[exact] };
+  const find = (domain, primaryKey, ...altSuffixes) => {
+    const mappedId = companionMap[primaryKey];
+    if (mappedId && hass.states[mappedId]) {
+      return { entity_id: mappedId, ...hass.states[mappedId] };
     }
-    for (const eid of Object.keys(hass.states)) {
-      if (eid.startsWith(`${domain}.`) && eid.endsWith(`_${suffix}`)) {
-        return { entity_id: eid, ...hass.states[eid] };
+    const suffixes = [primaryKey, ...altSuffixes];
+    for (const suffix of suffixes) {
+      const exact = `${domain}.${base}_${suffix}`;
+      if (hass.states[exact]) {
+        return { entity_id: exact, ...hass.states[exact] };
+      }
+    }
+    for (const suffix of suffixes) {
+      for (const eid of Object.keys(hass.states)) {
+        if (eid.startsWith(`${domain}.`) && eid.endsWith(`_${suffix}`)) {
+          return { entity_id: eid, ...hass.states[eid] };
+        }
       }
     }
     return null;
   };
   return {
     smartOptimizer: find("switch", "smart_optimizer"),
-    immersionGuard: find("switch", "immersion_guard"),
-    g12wShift: find("switch", "g12w_thermal_shift"),
+    immersionGuard: find("switch", "immersion_guard", "immersion_heater_guard"),
+    g12wShift: find("switch", "g12w_thermal_shift", "g12w_pv_thermal_shift"),
     bivalenceTemp: find("number", "bivalence_temperature"),
     cheapOffsetBoost: find("number", "cheap_window_offset_boost"),
-    baseHeatOffset: find("number", "base_heat_offset"),
+    baseHeatOffset: find("number", "base_heat_offset", "base_heat_offset_s1"),
     enableButton: find("button", "enable_core_nibe_entities"),
     exportButton: find("button", "export_usb_log_set"),
     saveBaselineButton: find("button", "save_baseline_snapshot")
@@ -405,8 +418,8 @@ function renderDiagnosticChart(history, tab, tr) {
         ${timeTicks}
       </svg>
       <div class="chart-legend">
-        <span><span class="dot" style="background:#ef4444"></span>BT2 Supply</span>
-        <span><span class="dot" style="background:#3b82f6"></span>BT3 Return</span>
+        <span><span class="dot" style="background:#ef4444"></span>Supply (BT2/BT12)</span>
+        <span><span class="dot" style="background:#3b82f6"></span>Return (BT3)</span>
         <span><span class="dot" style="background:#06b6d4"></span>Calc S1</span>
         <span><span class="dot" style="background:#f59e0b"></span>BT7 HW Top</span>
         <span><span class="dot" style="background:#94a3b8"></span>BT1 Outdoor</span>
@@ -452,6 +465,7 @@ function renderDiagnosticsPanel({
         <div class="banner" style="margin-bottom:8px;">
           <div class="banner-info">
             <span>${escapeHtml(val.power_src)}: <strong>${escapeHtml(cal.power_source || live.power_source || "\u2014")}</strong></span>
+            \xB7 <span>${escapeHtml(val.thermal_src)}: <strong>${escapeHtml(cal.thermal_source || live.thermal_source || "\u2014")}</strong></span>
             \xB7 <span style="color:${cal.flow_sensor_ok ? "var(--nd-accent)" : "var(--nd-muted)"}">${escapeHtml(cal.flow_sensor_ok ? val.flow_ok : val.flow_wait)}</span>
             <div>${escapeHtml(val.hm_check)}: <strong>${escapeHtml(hmText)}</strong></div>
           </div>
@@ -546,10 +560,10 @@ function renderDiagnosticsPanel({
 
     <div class="metrics-grid">
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.carnot)}</div><div class="kpi-val">${fmtNum(extra.carnot_efficiency_pct, 1, "%")}</div></div>
-      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.flow)}</div><div class="kpi-val">${fmtNum(live.bf1_flow, 1, "l/m")}</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.flow)}</div><div class="kpi-val">${live.bf1_flow != null ? fmtNum(live.bf1_flow, 1, "l/m") : live.eb101_charge_pump_speed != null ? fmtNum(live.eb101_charge_pump_speed, 0, "%") : "\u2014"}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.hot_gas)}</div><div class="kpi-val">${fmtNum(live.bt14_hot_gas, 1, "\xB0C")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.evap_dep)}</div><div class="kpi-val">${fmtNum(extra.evaporator_depression, 1, "\xB0C")}</div></div>
-      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.starts_24h)}</div><div class="kpi-val">${cycles.starts_24h ?? 0} (${fmtNum(cycles.avg_run_min_24h, 0, "m")})</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.starts_24h)}</div><div class="kpi-val">${cycles.starts_24h ?? 0} (${fmtNum(cycles.avg_run_min_24h, 0, "m")})${extra.lifetime_cpr_starts != null ? ` / \u03A3 ${extra.lifetime_cpr_starts}` : ""}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.defrosts_24h)}</div><div class="kpi-val">${cycles.defrosts_24h ?? 0} (${fmtNum(cycles.defrost_time_pct_24h, 1, "%")})</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.dhw_decay)}</div><div class="kpi-val">${fmtNum(extra.dhw_decay_c_per_h, 2, "\xB0C/h")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.g12w_cheap)}</div><div class="kpi-val">${fmtNum(extra.cheap_share_pct, 1, "%")}</div></div>
@@ -1027,12 +1041,12 @@ var NibeDebugCard = class extends HTMLElement {
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
           <div class="kpi-val">${fmtNum(e24.heating_el_kwh, 1, "kWh")}</div>
-          ${e24.heating_share_pct != null ? `<div class="kpi-sub">${fmtNum(e24.heating_share_pct, 0, "%")}</div>` : ""}
+          ${e24.heating_th_kwh != null || e24.heating_share_pct != null ? `<div class="kpi-sub">${e24.heating_share_pct != null ? fmtNum(e24.heating_share_pct, 0, "%") : ""}${e24.heating_th_kwh != null ? ` \u2192 ${fmtNum(e24.heating_th_kwh, 1, "kWh th")}` : ""}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
           <div class="kpi-val">${fmtNum(e24.dhw_el_kwh, 1, "kWh")}</div>
-          ${e24.dhw_share_pct != null ? `<div class="kpi-sub">${fmtNum(e24.dhw_share_pct, 0, "%")}</div>` : ""}
+          ${e24.dhw_th_kwh != null || e24.dhw_share_pct != null ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` \u2192 ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>

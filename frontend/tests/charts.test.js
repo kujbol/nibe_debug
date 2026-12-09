@@ -13,7 +13,8 @@ describe("Frontend SVG Diagnostic Charts", () => {
     const tr = t("pl");
     const tempsHtml = renderDiagnosticChart(sampleHistory, "temps", tr);
     assert.ok(tempsHtml.includes("<svg"));
-    assert.ok(tempsHtml.includes("BT2 Supply"));
+    assert.ok(tempsHtml.includes("Supply (BT2/BT12)"));
+    assert.ok(tempsHtml.includes("Return (BT3)"));
 
     const copHtml = renderDiagnosticChart(sampleHistory, "cop_energy", tr);
     assert.ok(copHtml.includes("<svg"));

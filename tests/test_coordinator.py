@@ -140,3 +140,83 @@ async def test_full_setup_entities_and_opt_in_optimizer(hass):
 
     # Clean unload
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_defrost_does_not_inflate_starts_and_thermal_sensors(hass):
+    nibe_entry = MockConfigEntry(domain="nibe_heatpump", title="VVM320", data={})
+    nibe_entry.add_to_hass(hass)
+
+    reg = er.async_get(hass)
+    s_bt1 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40004", config_entry=nibe_entry)
+    s_bt12 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44058", config_entry=nibe_entry)
+    s_bt3 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44055", config_entry=nibe_entry)
+    s_pump = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44396", config_entry=nibe_entry)
+    s_hz = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44701", config_entry=nibe_entry)
+    s_cur = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44866", config_entry=nibe_entry)
+    s_prio = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-43086", config_entry=nibe_entry)
+    s_def = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44703", config_entry=nibe_entry)
+
+    hass.states.async_set(s_bt1.entity_id, "1.0")
+    hass.states.async_set(s_bt12.entity_id, "33.0")
+    hass.states.async_set(s_bt3.entity_id, "28.0")
+    hass.states.async_set(s_pump.entity_id, "70.0")
+    hass.states.async_set(s_hz.entity_id, "45.0")
+    hass.states.async_set(s_cur.entity_id, "7.5")
+    hass.states.async_set(s_prio.entity_id, "Heat")
+    hass.states.async_set(s_def.entity_id, "No")
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="NIBE BA-SVM 10-200",
+        data={CONF_NAME: "NIBE Debug", CONF_AUTO_ENABLE_ENTITIES: False},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+
+    # Verify new thermal output sensors exist immediately after setup
+    heat_th_state = hass.states.get("sensor.nibe_debug_heating_thermal_heat_produced")
+    dhw_th_state = hass.states.get("sensor.nibe_debug_hot_water_thermal_heat_produced")
+    assert heat_th_state is not None
+    assert dhw_th_state is not None
+
+    # First steady space-heating refresh (dt > 0) records 1 compressor start
+    coordinator._last_tick_ts = (coordinator._last_tick_ts or 0.0) - 30.0
+    await coordinator._async_evaluate_and_publish(run_optimizer=False)
+    starts_before = len(coordinator.start_events)
+    assert starts_before == 1
+
+    # Enter defrost then return to heating -> continuous run, zero new compressor start events!
+    hass.states.async_set(s_def.entity_id, "Yes")
+    hass.states.async_set(s_hz.entity_id, "60.0")
+    coordinator._last_tick_ts = (coordinator._last_tick_ts or 0.0) - 30.0
+    await coordinator._async_evaluate_and_publish(run_optimizer=False)
+    hass.states.async_set(s_def.entity_id, "No")
+    hass.states.async_set(s_hz.entity_id, "42.0")
+    coordinator._last_tick_ts = (coordinator._last_tick_ts or 0.0) - 30.0
+    await coordinator._async_evaluate_and_publish(run_optimizer=False)
+
+    summary_state = hass.states.get("sensor.nibe_debug_diagnostic_summary")
+    assert summary_state is not None
+    assert "smart_optimizer" in summary_state.attributes["companion_entities"]
+
+    assert len(coordinator.start_events) == starts_before
+    assert len(coordinator.defrost_events) == 1
+
+    # Verify premature <2h null baseline auto-heals on restore
+    coordinator._restore_state(
+        {
+            "baseline_snapshot": {
+                "captured_at": "2026-12-09T09:00:00+01:00",
+                "trigger": "manual",
+                "sample_hours": 0.5,
+                "cop_24h": None,
+                "el_kwh_per_hdd": None,
+            }
+        }
+    )
+    assert coordinator.baseline_snapshot is None
+
+    assert await hass.config_entries.async_unload(entry.entry_id)

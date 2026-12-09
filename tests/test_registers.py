@@ -37,7 +37,8 @@ async def test_discover_and_enable_recommended_nibe_entities(hass):
     nibe_entry.add_to_hass(hass)
 
     reg = er.async_get(hass)
-    # Register 40004 disabled by integration, 40008 enabled, 47212 disabled number
+    # Register 40004 disabled by integration, 44058 enabled (EB101 BT12), 47212 disabled number,
+    # and dead EB100 40008 enabled with "unknown" state (should be auto-disabled).
     e1 = reg.async_get_or_create(
         "sensor",
         "nibe_heatpump",
@@ -48,7 +49,7 @@ async def test_discover_and_enable_recommended_nibe_entities(hass):
     e2 = reg.async_get_or_create(
         "sensor",
         "nibe_heatpump",
-        f"{nibe_entry.entry_id}-40008",
+        f"{nibe_entry.entry_id}-44058",
         config_entry=nibe_entry,
     )
     e3 = reg.async_get_or_create(
@@ -58,18 +59,26 @@ async def test_discover_and_enable_recommended_nibe_entities(hass):
         config_entry=nibe_entry,
         disabled_by=er.RegistryEntryDisabler.INTEGRATION,
     )
+    e_dead = reg.async_get_or_create(
+        "sensor",
+        "nibe_heatpump",
+        f"{nibe_entry.entry_id}-40008",
+        config_entry=nibe_entry,
+    )
+    hass.states.async_set(e_dead.entity_id, "unknown")
 
     disc = discover_nibe_entities(hass, nibe_entry_id=nibe_entry.entry_id)
-    assert disc.total_nibe_entities == 3
-    assert disc.total_enabled_entities == 1
+    assert disc.total_nibe_entities == 4
+    assert disc.total_enabled_entities == 2
     assert disc.log_set_enabled == 1
     assert disc.by_register[40004].disabled is True
-    assert disc.by_register[40008].disabled is False
+    assert disc.by_register[44058].disabled is False
     assert disc.by_register[47212].domain == "number"
 
     res = await async_enable_recommended_entities(hass, nibe_entry_id=nibe_entry.entry_id)
     assert res["enabled_count"] == 2
     assert res["already_enabled_count"] == 1
+    assert e_dead.entity_id in res["disabled_dead_entities"]
     assert e1.entity_id in res["enabled_entities"]
     assert e3.entity_id in res["enabled_entities"]
 
@@ -78,4 +87,5 @@ async def test_discover_and_enable_recommended_nibe_entities(hass):
     assert disc_after.log_set_enabled == 2
     assert disc_after.by_register[40004].disabled is False
     assert disc_after.by_register[47212].disabled is False
-    assert e2.entity_id == disc_after.by_register[40008].entity_id
+    assert disc_after.by_register[40008].disabled is True
+    assert e2.entity_id == disc_after.by_register[44058].entity_id

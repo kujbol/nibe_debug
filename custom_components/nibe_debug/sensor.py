@@ -37,6 +37,8 @@ async def async_setup_entry(
             NibeDhwEnergySensor(coordinator),
             NibeImmersionEnergySensor(coordinator),
             NibeThermalOutputSensor(coordinator),
+            NibeHeatingThermalOutputSensor(coordinator),
+            NibeDhwThermalOutputSensor(coordinator),
             NibeDeltaTSensor(coordinator),
             NibeCompressorStarts24hSensor(coordinator),
             NibeHealthScoreSensor(coordinator),
@@ -100,6 +102,7 @@ class NibeDiagnosticSummarySensor(_NibeDebugBaseSensor):
             "baseline_snapshot": d.get("baseline_snapshot"),
             "baseline_comparison": d.get("baseline_comparison"),
             "calibration": d.get("calibration", {}),
+            "companion_entities": d.get("companion_entities", {}),
             "log_set_content": d.get("log_set_content", ""),
             "history_24h": d.get("history_24h", []),
             "extra_metrics": {
@@ -114,6 +117,10 @@ class NibeDiagnosticSummarySensor(_NibeDebugBaseSensor):
                 "heating_share_pct": e24.get("heating_share_pct"),
                 "dhw_share_pct": e24.get("dhw_share_pct"),
                 "cheap_share_pct": e24.get("cheap_share_pct"),
+                "lifetime_cpr_starts": e24.get("lifetime_cpr_starts"),
+                "lifetime_cpr_hours": e24.get("lifetime_cpr_hours"),
+                "lifetime_dhw_hours": e24.get("lifetime_dhw_hours"),
+                "lifetime_avg_run_min": e24.get("lifetime_avg_run_min"),
             },
         }
 
@@ -142,6 +149,7 @@ class NibeInstantCopSensor(_NibeDebugBaseSensor):
             "thermal_kw": live.get("thermal_kw"),
             "electrical_kw": live.get("electrical_kw"),
             "power_source": live.get("power_source"),
+            "thermal_source": live.get("thermal_source"),
             "carnot_cop": live.get("carnot_cop"),
             "carnot_efficiency_pct": live.get("carnot_efficiency_pct"),
         }
@@ -186,7 +194,7 @@ class NibeHeatingEnergySensor(_NibeDebugBaseSensor):
 
     def __init__(self, coordinator: NibeDebugCoordinator) -> None:
         super().__init__(coordinator, "heating_energy")
-        self._attr_name = "Heating Energy"
+        self._attr_name = "Heating Electricity Consumed"
 
     @property
     def native_value(self) -> float:
@@ -212,7 +220,7 @@ class NibeDhwEnergySensor(_NibeDebugBaseSensor):
 
     def __init__(self, coordinator: NibeDebugCoordinator) -> None:
         super().__init__(coordinator, "dhw_energy")
-        self._attr_name = "Hot Water Energy"
+        self._attr_name = "Hot Water Electricity Consumed"
 
     @property
     def native_value(self) -> float:
@@ -238,7 +246,7 @@ class NibeImmersionEnergySensor(_NibeDebugBaseSensor):
 
     def __init__(self, coordinator: NibeDebugCoordinator) -> None:
         super().__init__(coordinator, "immersion_energy")
-        self._attr_name = "Immersion Heater Energy"
+        self._attr_name = "Immersion Electricity Consumed"
 
     @property
     def native_value(self) -> float:
@@ -257,11 +265,49 @@ class NibeThermalOutputSensor(_NibeDebugBaseSensor):
 
     def __init__(self, coordinator: NibeDebugCoordinator) -> None:
         super().__init__(coordinator, "thermal_output")
-        self._attr_name = "Thermal Heat Output"
+        self._attr_name = "Total Thermal Heat Produced"
 
     @property
     def native_value(self) -> float:
         return round(float(self._d.get("accumulators", {}).get("total_th_kwh", 0.0)), 3)
+
+
+class NibeHeatingThermalOutputSensor(_NibeDebugBaseSensor):
+    """Cumulative space heating thermal heat produced (kWh_th)."""
+
+    _attr_translation_key = "heating_thermal_output"
+    _attr_icon = "mdi:radiator"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator: NibeDebugCoordinator) -> None:
+        super().__init__(coordinator, "heating_thermal_output")
+        self._attr_name = "Heating Thermal Heat Produced"
+
+    @property
+    def native_value(self) -> float:
+        return round(float(self._d.get("accumulators", {}).get("heating_th_kwh", 0.0)), 3)
+
+
+class NibeDhwThermalOutputSensor(_NibeDebugBaseSensor):
+    """Cumulative domestic hot water thermal heat produced (kWh_th)."""
+
+    _attr_translation_key = "dhw_thermal_output"
+    _attr_icon = "mdi:water-boiler"
+    _attr_device_class = SensorDeviceClass.ENERGY
+    _attr_state_class = SensorStateClass.TOTAL_INCREASING
+    _attr_native_unit_of_measurement = UnitOfEnergy.KILO_WATT_HOUR
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator: NibeDebugCoordinator) -> None:
+        super().__init__(coordinator, "dhw_thermal_output")
+        self._attr_name = "Hot Water Thermal Heat Produced"
+
+    @property
+    def native_value(self) -> float:
+        return round(float(self._d.get("accumulators", {}).get("dhw_th_kwh", 0.0)), 3)
 
 
 class NibeDeltaTSensor(_NibeDebugBaseSensor):
@@ -286,8 +332,12 @@ class NibeDeltaTSensor(_NibeDebugBaseSensor):
     def extra_state_attributes(self) -> dict[str, Any]:
         live = self._d.get("live", {})
         return {
+            "effective_supply": live.get("effective_supply"),
+            "effective_return": live.get("effective_return"),
             "bt2_supply": live.get("bt2_supply"),
             "bt3_return": live.get("bt3_return"),
+            "eb101_bt3_return": live.get("eb101_bt3_return"),
+            "bt12_condenser_out": live.get("bt12_condenser_out"),
             "condenser_delta_t": live.get("condenser_delta_t"),
             "bf1_flow_l_min": live.get("bf1_flow"),
         }

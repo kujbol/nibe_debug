@@ -166,12 +166,16 @@ export class NibeDebugCard extends HTMLElement {
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
           <div class="kpi-val">${fmtNum(e24.heating_el_kwh, 1, "kWh")}</div>
-          ${e24.heating_share_pct != null ? `<div class="kpi-sub">${fmtNum(e24.heating_share_pct, 0, "%")}</div>` : ""}
+          ${(e24.heating_th_kwh != null || e24.heating_share_pct != null)
+            ? `<div class="kpi-sub">${e24.heating_share_pct != null ? fmtNum(e24.heating_share_pct, 0, "%") : ""}${e24.heating_th_kwh != null ? ` → ${fmtNum(e24.heating_th_kwh, 1, "kWh th")}` : ""}</div>`
+            : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
           <div class="kpi-val">${fmtNum(e24.dhw_el_kwh, 1, "kWh")}</div>
-          ${e24.dhw_share_pct != null ? `<div class="kpi-sub">${fmtNum(e24.dhw_share_pct, 0, "%")}</div>` : ""}
+          ${(e24.dhw_th_kwh != null || e24.dhw_share_pct != null)
+            ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` → ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>`
+            : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>

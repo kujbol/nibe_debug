@@ -12,6 +12,7 @@ from .const import (
     DEFAULT_CHEAP_PRICE_PLN,
     DEFAULT_EMITTER_TYPE,
     DEFAULT_GRID_VOLTAGE,
+    DEFAULT_NOMINAL_FLOW_L_MIN,
     DEFAULT_PEAK_PRICE_PLN,
     DEFAULT_TARIFF_MODE,
     EMITTER_DELTA_T_TARGETS,
@@ -65,6 +66,17 @@ class TelemetrySnapshot:
     external_power_kw: float | None = None
     pv_power_kw: float | None = None
     battery_soc: float | None = None
+    # BA-SVM 10-200 + EB101 split hydrobox registers
+    bt63_supply: float | None = None
+    bt25_supply: float | None = None
+    eb101_bt3_return: float | None = None
+    eb101_charge_pump_speed: float | None = None
+    eb101_calc_power: float | None = None
+    hm_sys_heat_total: float | None = None
+    hm_sys_hw_total: float | None = None
+    cpr_tot_hours: float | None = None
+    cpr_hw_hours: float | None = None
+    grid_import_kw: float | None = None
 
 
 @dataclass
@@ -86,6 +98,9 @@ class InstantMetrics:
     carnot_efficiency_pct: float | None
     evaporator_depression: float | None
     supply_overshoot: float | None
+    thermal_source: str = "idle"
+    effective_supply: float | None = None
+    effective_return: float | None = None
 
 
 @dataclass
@@ -102,6 +117,7 @@ class EnergyAccumulators:
     g12w_peak_el_kwh: float = 0.0
     pv_covered_el_kwh: float = 0.0
     total_cost_pln: float = 0.0
+    gross_cost_pln: float = 0.0
     hdd_accumulated: float = 0.0
 
     @property
@@ -202,37 +218,31 @@ def compute_instant_metrics(
     slot = classify_g12w_slot(dt_now, snap.pv_power_kw, snap.battery_soc)
 
     mode = classify_mode(snap)
-    delta_t: float | None = None
-    if snap.bt2_supply is not None and snap.bt3_return is not None:
-        delta_t = round(snap.bt2_supply - snap.bt3_return, 2)
+    supply_temp = next(
+        (v for v in (snap.bt2_supply, snap.bt25_supply, snap.bt63_supply, snap.bt12_condenser_out) if v is not None),
+        None,
+    )
+    return_temp = snap.eb101_bt3_return if snap.eb101_bt3_return is not None else snap.bt3_return
 
-    cond_out = snap.bt12_condenser_out if snap.bt12_condenser_out is not None else snap.bt2_supply
+    delta_t: float | None = None
+    if supply_temp is not None and return_temp is not None:
+        delta_t = round(supply_temp - return_temp, 2)
+
+    cond_out = snap.bt12_condenser_out if snap.bt12_condenser_out is not None else supply_temp
     condenser_delta_t: float | None = None
-    if cond_out is not None and snap.bt3_return is not None:
-        condenser_delta_t = round(cond_out - snap.bt3_return, 2)
+    if cond_out is not None and return_temp is not None:
+        condenser_delta_t = round(cond_out - return_temp, 2)
 
     immersion_kw = round(max(0.0, snap.int_add_power or 0.0), 3)
     freq = max(0.0, snap.cpr_freq or 0.0)
     flow = max(0.0, snap.bf1_flow or 0.0)
-    pump_pct = max(0.0, snap.supply_pump_speed or 0.0)
+    pump_pct = (
+        float(snap.eb101_charge_pump_speed)
+        if snap.eb101_charge_pump_speed is not None and snap.eb101_charge_pump_speed > 0
+        else max(0.0, snap.supply_pump_speed or 0.0)
+    )
 
-    # 1. Thermal power delivered (kW)
-    thermal_kw = 0.0
-    if mode in ("space_heating", "dhw"):
-        if snap.bt12_condenser_out is not None and snap.bt3_return is not None and flow > 1.0:
-            # BT12 is before the internal immersion heater -> add immersion power separately
-            cpr_th = max(0.0, (flow / 60.0) * WATER_CP_KJ_KG_K * (snap.bt12_condenser_out - snap.bt3_return))
-            thermal_kw = cpr_th + immersion_kw
-        elif delta_t is not None and flow > 1.0:
-            # BT2 is downstream of immersion heater -> captures compressor + immersion
-            total_th = max(0.0, (flow / 60.0) * WATER_CP_KJ_KG_K * delta_t)
-            thermal_kw = max(total_th, immersion_kw)
-        else:
-            thermal_kw = immersion_kw
-    elif mode == "immersion_only":
-        thermal_kw = immersion_kw
-
-    # 2. Electrical power input (kW) — 3-tier priority
+    # 1. Electrical power input (kW) — 3-tier priority (computed first so Tier-3/4 thermal models can cross-check)
     compressor_el_kw = 0.0
     pump_el_kw = 0.045 * (pump_pct / 100.0) if pump_pct > 0 else 0.015
     power_source = "idle"
@@ -256,6 +266,46 @@ def compute_instant_metrics(
     else:
         electrical_kw = pump_el_kw if pump_pct > 5 else 0.015
         power_source = "idle"
+
+    # 2. Thermal power delivered (kW) — 4-tier priority (works with or without physical BF1 flow meter)
+    thermal_kw = 0.0
+    thermal_source = "idle"
+    nominal_flow = float(cfg.get("nominal_flow_l_min", DEFAULT_NOMINAL_FLOW_L_MIN))
+
+    if mode in ("space_heating", "dhw"):
+        if flow > 1.0 and snap.bt12_condenser_out is not None and return_temp is not None:
+            cpr_th = max(0.0, (flow / 60.0) * WATER_CP_KJ_KG_K * (snap.bt12_condenser_out - return_temp))
+            thermal_kw = cpr_th + immersion_kw
+            thermal_source = "bf1_hydraulic"
+        elif flow > 1.0 and delta_t is not None:
+            total_th = max(0.0, (flow / 60.0) * WATER_CP_KJ_KG_K * delta_t)
+            thermal_kw = max(total_th, immersion_kw)
+            thermal_source = "bf1_hydraulic"
+        elif snap.eb101_calc_power is not None and snap.eb101_calc_power > 0.3 and freq >= 10.0:
+            thermal_kw = snap.eb101_calc_power + immersion_kw
+            thermal_source = "eb101_calc_power"
+        elif freq >= 10.0 and condenser_delta_t is not None and 0.8 <= condenser_delta_t <= 18.0:
+            active_pump = pump_pct if pump_pct > 5.0 else 65.0
+            est_flow = nominal_flow * max(0.30, min(1.0, active_pump / 100.0))
+            cpr_th = (est_flow / 60.0) * WATER_CP_KJ_KG_K * condenser_delta_t
+            if compressor_el_kw >= 0.25:
+                cpr_th = max(compressor_el_kw * 1.3, min(compressor_el_kw * 6.5, cpr_th))
+            thermal_kw = cpr_th + immersion_kw
+            thermal_source = "pump_delta_t_estimate"
+        elif freq >= 10.0 and compressor_el_kw > 0.0:
+            t_cond_eff = cond_out if cond_out is not None else (50.0 if mode == "dhw" else (snap.calc_supply_s1 or 30.0))
+            t_out_eff = snap.bt1_outdoor if snap.bt1_outdoor is not None else 2.0
+            lift = max(12.0, (t_cond_eff + 4.0) - (t_out_eff - 6.0))
+            eta_inv = 0.50 - 0.0012 * max(0.0, freq - 55.0)
+            est_cop = max(1.6, min(6.2, eta_inv * ((t_cond_eff + 4.0 + 273.15) / lift)))
+            thermal_kw = compressor_el_kw * est_cop + immersion_kw
+            thermal_source = "ams10_compressor_map"
+        else:
+            thermal_kw = immersion_kw
+            thermal_source = "immersion_only" if immersion_kw > 0.05 else "idle"
+    elif mode == "immersion_only":
+        thermal_kw = immersion_kw
+        thermal_source = "immersion_only"
 
     thermal_kw = round(thermal_kw, 3)
     electrical_kw = round(electrical_kw, 3)
@@ -281,8 +331,8 @@ def compute_instant_metrics(
         evap_dep = round(snap.bt1_outdoor - snap.bt16_evaporator, 2)
 
     supply_overshoot: float | None = None
-    if snap.bt2_supply is not None and snap.calc_supply_s1 is not None:
-        supply_overshoot = round(snap.bt2_supply - snap.calc_supply_s1, 2)
+    if supply_temp is not None and snap.calc_supply_s1 is not None:
+        supply_overshoot = round(supply_temp - snap.calc_supply_s1, 2)
 
     return InstantMetrics(
         mode=mode,
@@ -300,6 +350,9 @@ def compute_instant_metrics(
         carnot_efficiency_pct=carnot_eff_pct,
         evaporator_depression=evap_dep,
         supply_overshoot=supply_overshoot,
+        thermal_source=thermal_source,
+        effective_supply=supply_temp,
+        effective_return=return_temp,
     )
 
 
@@ -341,12 +394,24 @@ def integrate_energy_step(
         acc.g12w_peak_el_kwh += el_kwh
         unit_price = peak_price
 
-    # Offset cost for energy covered by live PV surplus (if linked)
-    pv_kw = max(0.0, snap.pv_power_kw or 0.0)
-    pv_fraction = min(1.0, pv_kw / metrics.electrical_kw) if metrics.electrical_kw > 0.05 and pv_kw > 0 else 0.0
-    pv_kwh = el_kwh * pv_fraction
+    acc.gross_cost_pln += el_kwh * unit_price
+
+    # Offset cost using Grid Import (if linked) or PV surplus after conservative 0.6 kW house base load
+    if snap.grid_import_kw is not None and metrics.electrical_kw > 0.05:
+        grid_hp_kw = min(metrics.electrical_kw, max(0.0, snap.grid_import_kw))
+        grid_kwh = grid_hp_kw * dt_h
+        pv_kwh = max(0.0, el_kwh - grid_kwh)
+    else:
+        surplus_pv_kw = max(0.0, (snap.pv_power_kw or 0.0) - 0.6)
+        pv_fraction = (
+            min(1.0, surplus_pv_kw / metrics.electrical_kw)
+            if metrics.electrical_kw > 0.05 and surplus_pv_kw > 0.0
+            else 0.0
+        )
+        pv_kwh = el_kwh * pv_fraction
+        grid_kwh = max(0.0, el_kwh - pv_kwh)
+
     acc.pv_covered_el_kwh += pv_kwh
-    grid_kwh = max(0.0, el_kwh - pv_kwh)
     acc.total_cost_pln += grid_kwh * unit_price
 
     if snap.bt1_outdoor is not None and snap.bt1_outdoor < 15.0:
@@ -454,6 +519,8 @@ def generate_recommendations(
     energy_24h: dict[str, Any],
     telemetry_info: dict[str, Any],
     config: dict[str, Any] | None = None,
+    history: list[dict[str, Any]] | None = None,
+    tz: Any = None,
 ) -> list[dict[str, Any]]:
     """Generate actionable, BA-SVM menu-mapped optimization recommendations."""
     cfg = config or {}
@@ -660,9 +727,15 @@ def generate_recommendations(
             "estimated_saving_pct": 7,
         })
 
-    # 8. G12w Peak tariff share too high
+    # 8. G12w Peak tariff share too high (require >= 18h window to avoid partial-day false positives)
     peak_share = energy_24h.get("peak_share_pct")
-    if cfg.get("tariff_mode", DEFAULT_TARIFF_MODE) == TARIFF_G12W and peak_share is not None and peak_share > 45.0:
+    sample_hours = float(energy_24h.get("sample_hours", 24.0))
+    if (
+        cfg.get("tariff_mode", DEFAULT_TARIFF_MODE) == TARIFF_G12W
+        and sample_hours >= 18.0
+        and peak_share is not None
+        and peak_share > 45.0
+    ):
         recs.append({
             "id": "g12w_high_peak_share",
             "severity": "info",
@@ -709,7 +782,7 @@ def generate_recommendations(
         metrics.mode in ("space_heating", "dhw")
         and (snap.cpr_freq or 0) >= 30
         and metrics.carnot_efficiency_pct is not None
-        and metrics.carnot_efficiency_pct < 32.0
+        and metrics.carnot_efficiency_pct < 26.0
     ):
         recs.append({
             "id": "low_carnot_efficiency",
@@ -756,6 +829,40 @@ def generate_recommendations(
             "suggested_value": "Normal / Economy + HWC schedule",
             "estimated_saving_pct": 12,
         })
+
+    # 12. Night setback active during cheap G12w hours forcing morning peak recovery
+    if history:
+        night_setback_pts = 0
+        morning_peak_pts = 0
+        for pt in history:
+            ts = pt.get("ts")
+            if not ts:
+                continue
+            hour = datetime.fromtimestamp(float(ts), tz=tz).hour
+            if 1 <= hour <= 5 and pt.get("mode") == "idle" and pt.get("calc_s1") is not None and float(pt["calc_s1"]) <= 17.5:
+                night_setback_pts += 1
+            if 7 <= hour <= 11 and pt.get("mode") == "space_heating" and (pt.get("dm") or 0) <= -180:
+                morning_peak_pts += 1
+        if night_setback_pts >= 4 and morning_peak_pts >= 3:
+            recs.append({
+                "id": "night_setback_in_cheap_tariff",
+                "severity": "warning",
+                "category": "tariff",
+                "title_en": "Night setback blocks heating in cheap G12w night window",
+                "title_pl": "Obniżenie nocne blokuje grzanie w taniej taryfie G12w",
+                "detail_en": (
+                    "Calc. Supply S1 dropped <=17.5°C overnight (cheap G12w) and triggered heavy morning recovery "
+                    "during expensive peak hours (06:00–13:00). Disable night setback in Menu 1.9.5."
+                ),
+                "detail_pl": (
+                    "Calc. Supply S1 spadło w nocy do <=17,5°C (tania strefa G12w), wymuszając mocne dogrzewanie "
+                    "w drogim szczycie porannym (06:00–13:00). Wyłącz obniżenie nocne w Menu 1.9.5."
+                ),
+                "menu_ref": "Menu 1.9.5",
+                "register": 47011,
+                "suggested_value": "Disable night setback",
+                "estimated_saving_pct": 15,
+            })
 
     return recs
 
@@ -805,9 +912,10 @@ def detect_hardware_faults(
         })
 
     # 3. Severe hydraulic flow restriction (clogged mud strainer / closed zone valves / airlock)
+    pump_pct_chk = snap.eb101_charge_pump_speed or snap.supply_pump_speed or 0.0
     if (
         (snap.cpr_freq or 0) >= 35.0
-        and (snap.supply_pump_speed or 0) >= 80.0
+        and pump_pct_chk >= 80.0
         and snap.bf1_flow is not None
         and snap.bf1_flow < 7.0
     ):
@@ -815,8 +923,8 @@ def detect_hardware_faults(
             "id": "severe_low_flow_bf1",
             "severity": "critical",
             "register": 40072,
-            "title_en": f"Severe flow restriction ({snap.bf1_flow:.1f} L/min at {snap.supply_pump_speed:.0f}% pump)",
-            "title_pl": f"Krytycznie niski przepływ wody ({snap.bf1_flow:.1f} l/min przy pompie {snap.supply_pump_speed:.0f}%)",
+            "title_en": f"Severe flow restriction ({snap.bf1_flow:.1f} L/min at {pump_pct_chk:.0f}% pump)",
+            "title_pl": f"Krytycznie niski przepływ wody ({snap.bf1_flow:.1f} l/min przy pompie {pump_pct_chk:.0f}%)",
             "detail_en": "Clean magnetic/mesh strainer immediately and check air bleeders / manifold valves.",
             "detail_pl": "Wyczyść filtr magnetyczny/siatkowy, odpowietrz układ i sprawdź otwarcie zaworów na rozdzielaczach.",
         })
@@ -858,8 +966,8 @@ def detect_hardware_faults(
     # 6. NTC sensor fault (sentinel values <-45 C or >125 C)
     for label, reg, val in (
         ("BT1 Outdoor", 40004, snap.bt1_outdoor),
-        ("BT2 Supply", 40008, snap.bt2_supply),
-        ("BT3 Return", 40012, snap.bt3_return),
+        ("BT2 Supply", 40008, metrics.effective_supply),
+        ("BT3 Return", 44055, metrics.effective_return),
         ("BT7 HW Top", 40013, snap.bt7_hw_top),
         ("BT12 Condenser", 44058, snap.bt12_condenser_out),
         ("BT16 Evaporator", 44363, snap.bt16_evaporator),

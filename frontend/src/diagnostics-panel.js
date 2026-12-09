@@ -55,6 +55,7 @@ export function renderDiagnosticsPanel({
         <div class="banner" style="margin-bottom:8px;">
           <div class="banner-info">
             <span>${escapeHtml(val.power_src)}: <strong>${escapeHtml(cal.power_source || live.power_source || "—")}</strong></span>
+            · <span>${escapeHtml(val.thermal_src)}: <strong>${escapeHtml(cal.thermal_source || live.thermal_source || "—")}</strong></span>
             · <span style="color:${cal.flow_sensor_ok ? "var(--nd-accent)" : "var(--nd-muted)"}">${escapeHtml(cal.flow_sensor_ok ? val.flow_ok : val.flow_wait)}</span>
             <div>${escapeHtml(val.hm_check)}: <strong>${escapeHtml(hmText)}</strong></div>
           </div>
@@ -172,10 +173,10 @@ export function renderDiagnosticsPanel({
 
     <div class="metrics-grid">
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.carnot)}</div><div class="kpi-val">${fmtNum(extra.carnot_efficiency_pct, 1, "%")}</div></div>
-      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.flow)}</div><div class="kpi-val">${fmtNum(live.bf1_flow, 1, "l/m")}</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.flow)}</div><div class="kpi-val">${live.bf1_flow != null ? fmtNum(live.bf1_flow, 1, "l/m") : live.eb101_charge_pump_speed != null ? fmtNum(live.eb101_charge_pump_speed, 0, "%") : "—"}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.hot_gas)}</div><div class="kpi-val">${fmtNum(live.bt14_hot_gas, 1, "°C")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.evap_dep)}</div><div class="kpi-val">${fmtNum(extra.evaporator_depression, 1, "°C")}</div></div>
-      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.starts_24h)}</div><div class="kpi-val">${cycles.starts_24h ?? 0} (${fmtNum(cycles.avg_run_min_24h, 0, "m")})</div></div>
+      <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.starts_24h)}</div><div class="kpi-val">${cycles.starts_24h ?? 0} (${fmtNum(cycles.avg_run_min_24h, 0, "m")})${extra.lifetime_cpr_starts != null ? ` / Σ ${extra.lifetime_cpr_starts}` : ""}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.defrosts_24h)}</div><div class="kpi-val">${cycles.defrosts_24h ?? 0} (${fmtNum(cycles.defrost_time_pct_24h, 1, "%")})</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.dhw_decay)}</div><div class="kpi-val">${fmtNum(extra.dhw_decay_c_per_h, 2, "°C/h")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.g12w_cheap)}</div><div class="kpi-val">${fmtNum(extra.cheap_share_pct, 1, "%")}</div></div>

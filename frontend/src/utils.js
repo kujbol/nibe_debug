@@ -41,18 +41,29 @@ export function discoverDiagnosticEntity(hass) {
 
 export function findCompanionEntities(hass, summaryEntityId) {
   if (!hass?.states || !summaryEntityId) return {};
+  const summaryState = hass.states[summaryEntityId];
+  const companionMap = summaryState?.attributes?.companion_entities || {};
   const base = summaryEntityId
     .replace(/^sensor\./, "")
     .replace(/_diagnostic_summary$/, "");
 
-  const find = (domain, suffix) => {
-    const exact = `${domain}.${base}_${suffix}`;
-    if (hass.states[exact]) {
-      return { entity_id: exact, ...hass.states[exact] };
+  const find = (domain, primaryKey, ...altSuffixes) => {
+    const mappedId = companionMap[primaryKey];
+    if (mappedId && hass.states[mappedId]) {
+      return { entity_id: mappedId, ...hass.states[mappedId] };
     }
-    for (const eid of Object.keys(hass.states)) {
-      if (eid.startsWith(`${domain}.`) && eid.endsWith(`_${suffix}`)) {
-        return { entity_id: eid, ...hass.states[eid] };
+    const suffixes = [primaryKey, ...altSuffixes];
+    for (const suffix of suffixes) {
+      const exact = `${domain}.${base}_${suffix}`;
+      if (hass.states[exact]) {
+        return { entity_id: exact, ...hass.states[exact] };
+      }
+    }
+    for (const suffix of suffixes) {
+      for (const eid of Object.keys(hass.states)) {
+        if (eid.startsWith(`${domain}.`) && eid.endsWith(`_${suffix}`)) {
+          return { entity_id: eid, ...hass.states[eid] };
+        }
       }
     }
     return null;
@@ -60,11 +71,11 @@ export function findCompanionEntities(hass, summaryEntityId) {
 
   return {
     smartOptimizer: find("switch", "smart_optimizer"),
-    immersionGuard: find("switch", "immersion_guard"),
-    g12wShift: find("switch", "g12w_thermal_shift"),
+    immersionGuard: find("switch", "immersion_guard", "immersion_heater_guard"),
+    g12wShift: find("switch", "g12w_thermal_shift", "g12w_pv_thermal_shift"),
     bivalenceTemp: find("number", "bivalence_temperature"),
     cheapOffsetBoost: find("number", "cheap_window_offset_boost"),
-    baseHeatOffset: find("number", "base_heat_offset"),
+    baseHeatOffset: find("number", "base_heat_offset", "base_heat_offset_s1"),
     enableButton: find("button", "enable_core_nibe_entities"),
     exportButton: find("button", "export_usb_log_set"),
     saveBaselineButton: find("button", "save_baseline_snapshot"),

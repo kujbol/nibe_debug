@@ -40,4 +40,30 @@ describe("Frontend Utils", () => {
     assert.strictEqual(comps.bivalenceTemp.entity_id, "number.nibe_ba_svm_bivalence_temperature");
     assert.strictEqual(comps.enableButton.entity_id, "button.nibe_ba_svm_enable_core_nibe_entities");
   });
+
+  it("prefers companion_entities registry map and handles area-prefixed entities", () => {
+    const hass = {
+      states: {
+        "sensor.kotlownia_nibe_ba_svm_10_200_diagnostic_summary": {
+          state: "optimal",
+          attributes: {
+            companion_entities: {
+              smart_optimizer: "switch.kotlownia_nibe_ba_svm_10_200_smart_optimizer",
+              immersion_guard: "switch.kotlownia_nibe_ba_svm_10_200_immersion_heater_guard",
+            },
+          },
+        },
+        "switch.kotlownia_nibe_ba_svm_10_200_smart_optimizer": { state: "off", attributes: {} },
+        "switch.kotlownia_nibe_ba_svm_10_200_immersion_heater_guard": { state: "on", attributes: {} },
+        "switch.kotlownia_nibe_ba_svm_10_200_g12w_pv_thermal_shift": { state: "off", attributes: {} },
+        "number.kotlownia_nibe_ba_svm_10_200_base_heat_offset_s1": { state: "0", attributes: {} },
+      },
+    };
+    const eid = discoverDiagnosticEntity(hass);
+    const comps = findCompanionEntities(hass, eid);
+    assert.strictEqual(comps.smartOptimizer.entity_id, "switch.kotlownia_nibe_ba_svm_10_200_smart_optimizer");
+    assert.strictEqual(comps.immersionGuard.entity_id, "switch.kotlownia_nibe_ba_svm_10_200_immersion_heater_guard");
+    assert.strictEqual(comps.g12wShift.entity_id, "switch.kotlownia_nibe_ba_svm_10_200_g12w_pv_thermal_shift");
+    assert.strictEqual(comps.baseHeatOffset.entity_id, "number.kotlownia_nibe_ba_svm_10_200_base_heat_offset_s1");
+  });
 });

@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from .const import (
     ALL_RECOMMENDED_REGISTERS,
     DEFAULT_NIBE_MODEL_ID,
+    DEPRECATED_EB100_REGISTERS,
     LOG_SET_REGISTERS,
     NIBE_LOG_SET_MAX_SLOTS,
     NibeRegisterSpec,
@@ -173,6 +174,7 @@ async def async_enable_recommended_entities(
     enabled_ids: list[str] = []
     already_enabled = 0
     missing_registers: list[int] = []
+    disabled_dead_ids: list[str] = []
 
     for reg in targets:
         found = discovery.by_register.get(reg.address)
@@ -185,9 +187,23 @@ async def async_enable_recommended_entities(
         registry.async_update_entity(found.entity_id, disabled_by=None)
         enabled_ids.append(found.entity_id)
 
+    # Clean up dead EB100 registers that report unknown/0 on BA-SVM + EB101 hydroboxes
+    for addr in DEPRECATED_EB100_REGISTERS:
+        found = discovery.by_register.get(addr)
+        if found is None or found.disabled:
+            continue
+        st = hass.states.get(found.entity_id)
+        if st is None or str(st.state).strip().lower() in ("unknown", "unavailable", "0", "0.0", "none", ""):
+            registry.async_update_entity(
+                found.entity_id, disabled_by=er.RegistryEntryDisabler.INTEGRATION
+            )
+            disabled_dead_ids.append(found.entity_id)
+
     return {
         "enabled_count": len(enabled_ids),
         "enabled_entities": enabled_ids,
         "already_enabled_count": already_enabled,
         "missing_registers": missing_registers,
+        "disabled_dead_count": len(disabled_dead_ids),
+        "disabled_dead_entities": disabled_dead_ids,
     }
