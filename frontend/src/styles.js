@@ -25,13 +25,15 @@ export const CARD_STYLES = `
     border: 1px solid var(--nd-border);
     padding: 16px;
     overflow: hidden;
+    container-type: inline-size;
   }
 
   .header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px 12px;
     margin-bottom: 14px;
   }
 
@@ -40,6 +42,12 @@ export const CARD_STYLES = `
     align-items: center;
     gap: 10px;
     min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  .title-meta {
+    min-width: 0;
+    flex: 1;
   }
 
   .icon-box {
@@ -66,6 +74,9 @@ export const CARD_STYLES = `
     font-size: 12px;
     color: var(--nd-muted);
     margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .badge {
@@ -75,6 +86,7 @@ export const CARD_STYLES = `
     border-radius: 999px;
     letter-spacing: 0.02em;
     white-space: nowrap;
+    flex-shrink: 0;
   }
   .badge.optimal { background: rgba(16, 185, 129, 0.18); color: #10b981; }
   .badge.attention { background: rgba(245, 158, 11, 0.18); color: #f59e0b; }
@@ -84,33 +96,55 @@ export const CARD_STYLES = `
 
   .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 14px;
   }
-  @media (max-width: 600px) {
-    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @container (min-width: 560px) {
+    .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 
   .kpi {
     background: var(--nd-surface);
     border: 1px solid var(--nd-border);
     border-radius: 10px;
-    padding: 8px 10px;
+    padding: 10px 12px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
   }
   .kpi-label {
     font-size: 11px;
+    font-weight: 500;
     color: var(--nd-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .kpi-val {
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 700;
-    margin-top: 2px;
+    line-height: 1.2;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .kpi-unit {
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.78;
   }
   .kpi-sub {
     font-size: 11px;
     color: var(--nd-muted);
-    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
   }
   .kpi-val.good { color: var(--nd-accent); }
   .kpi-val.warn { color: var(--nd-amber); }
@@ -173,6 +207,15 @@ export const CARD_STYLES = `
   button.nd-btn:hover { background: rgba(59, 130, 246, 0.26); }
   button.nd-btn.primary { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.4); }
   button.nd-btn.primary:hover { background: rgba(16, 185, 129, 0.3); }
+  button.nd-btn.full-width {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 14px;
+    font-size: 13px;
+    border-radius: 10px;
+  }
 
   .tabs {
     display: flex;
@@ -238,8 +281,10 @@ export const CARD_STYLES = `
   .finding.info { border-left-color: var(--nd-cyan); }
   .finding-head {
     display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
+    gap: 4px 8px;
     font-weight: 700;
   }
   .finding-meta {
@@ -255,9 +300,12 @@ export const CARD_STYLES = `
 
   .metrics-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 12px;
+  }
+  @container (min-width: 520px) {
+    .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 600px) {
     .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }

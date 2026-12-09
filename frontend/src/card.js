@@ -52,6 +52,13 @@ export class NibeDebugCard extends HTMLElement {
     return this._config?.layout === "compact" ? 3 : 8;
   }
 
+  getGridOptions() {
+    return {
+      columns: 12,
+      min_columns: 6,
+    };
+  }
+
   _resolveEntityId() {
     if (this._config?.entity && this._hass?.states?.[this._config.entity]) {
       return this._config.entity;
@@ -133,7 +140,7 @@ export class NibeDebugCard extends HTMLElement {
           <div class="header">
             <div class="title-wrap">
               <div class="icon-box">${PUMP_ICON}</div>
-              <div>
+              <div class="title-meta">
                 <div class="title">${escapeHtml(this._config?.name || tr.title_default)}</div>
                 <div class="subtitle">${escapeHtml(tr.status.warming_up)} (v${CARD_VERSION})</div>
               </div>
@@ -150,49 +157,59 @@ export class NibeDebugCard extends HTMLElement {
     const statusKey = stateObj.state || "warming_up";
     const statusText = tr.status[statusKey] || statusKey;
     const modeText = tr.modes[live.mode] || live.mode || "—";
-    const title = this._config?.name || attrs.friendly_name || tr.title_default;
+    const rawTitle = this._config?.name || attrs.friendly_name || tr.title_default;
+    const title = this._config?.name
+      ? rawTitle
+      : rawTitle.replace(/\s+(Diagnostic Summary|Podsumowanie diagnostyki)$/i, "").trim() || tr.title_default;
     const companions = findCompanionEntities(this._hass, entityId);
+
+    const fmtKpi = (val, decimals = 1, unit = "") => {
+      if (val === null || val === undefined || Number.isNaN(Number(val))) {
+        return "—";
+      }
+      return `${Number(val).toFixed(decimals)}${unit ? `<span class="kpi-unit">${escapeHtml(unit)}</span>` : ""}`;
+    };
 
     const kpiStrip = `
       <div class="kpi-grid">
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
-          <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtNum(live.cop, 2)}</div>
+          <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtKpi(live.cop, 2)}</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
-          <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtNum(e24.cop_24h, 2)}</div>
+          <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtKpi(e24.cop_24h, 2)}</div>
           ${e24.cop_window_hours != null ? `<div class="kpi-sub">${fmtNum(e24.cop_window_hours, 1, "h")}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
-          <div class="kpi-val">${fmtNum(e24.heating_el_kwh, 1, "kWh")}</div>
+          <div class="kpi-val">${fmtKpi(e24.heating_el_kwh, 1, "kWh")}</div>
           ${(e24.heating_th_kwh != null || e24.heating_share_pct != null)
             ? `<div class="kpi-sub">${e24.heating_share_pct != null ? fmtNum(e24.heating_share_pct, 0, "%") : ""}${e24.heating_th_kwh != null ? ` → ${fmtNum(e24.heating_th_kwh, 1, "kWh th")}` : ""}</div>`
             : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
-          <div class="kpi-val">${fmtNum(e24.dhw_el_kwh, 1, "kWh")}</div>
+          <div class="kpi-val">${fmtKpi(e24.dhw_el_kwh, 1, "kWh")}</div>
           ${(e24.dhw_th_kwh != null || e24.dhw_share_pct != null)
             ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` → ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>`
             : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
-          <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtNum(e24.immersion_el_kwh, 2, "kWh")}</div>
+          <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
-          <div class="kpi-val">${fmtNum(live.delta_t, 1, "°C")}</div>
+          <div class="kpi-val">${fmtKpi(live.delta_t, 1, "°C")}</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
-          <div class="kpi-val">${fmtNum(e24.cost_pln, 2, "PLN")}</div>
+          <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
-          <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}%</div>
+          <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}<span class="kpi-unit">%</span></div>
         </div>
       </div>
     `;
@@ -212,7 +229,7 @@ export class NibeDebugCard extends HTMLElement {
         <div class="header">
           <div class="title-wrap">
             <div class="icon-box">${PUMP_ICON}</div>
-            <div>
+            <div class="title-meta">
               <div class="title">${escapeHtml(title)}</div>
               <div class="subtitle">${escapeHtml(modeText)} · BT1 ${fmtNum(live.bt1_outdoor, 1, "°C")} · ${fmtNum(live.cpr_freq, 0, "Hz")} · DM ${fmtNum(live.degree_minutes, 0)}</div>
             </div>
@@ -224,7 +241,7 @@ export class NibeDebugCard extends HTMLElement {
 
         ${
           isCompact
-            ? `<button class="nd-btn primary" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>`
+            ? `<button class="nd-btn primary full-width" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>`
             : fullPanel
         }
       </ha-card>

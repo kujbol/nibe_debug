@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.3.2";
+var CARD_VERSION = "0.3.3";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -638,13 +638,15 @@ var CARD_STYLES = `
     border: 1px solid var(--nd-border);
     padding: 16px;
     overflow: hidden;
+    container-type: inline-size;
   }
 
   .header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 12px;
+    gap: 8px 12px;
     margin-bottom: 14px;
   }
 
@@ -653,6 +655,12 @@ var CARD_STYLES = `
     align-items: center;
     gap: 10px;
     min-width: 0;
+    flex: 1 1 200px;
+  }
+
+  .title-meta {
+    min-width: 0;
+    flex: 1;
   }
 
   .icon-box {
@@ -679,6 +687,9 @@ var CARD_STYLES = `
     font-size: 12px;
     color: var(--nd-muted);
     margin-top: 2px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   .badge {
@@ -688,6 +699,7 @@ var CARD_STYLES = `
     border-radius: 999px;
     letter-spacing: 0.02em;
     white-space: nowrap;
+    flex-shrink: 0;
   }
   .badge.optimal { background: rgba(16, 185, 129, 0.18); color: #10b981; }
   .badge.attention { background: rgba(245, 158, 11, 0.18); color: #f59e0b; }
@@ -697,33 +709,55 @@ var CARD_STYLES = `
 
   .kpi-grid {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 14px;
   }
-  @media (max-width: 600px) {
-    .kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  @container (min-width: 560px) {
+    .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
 
   .kpi {
     background: var(--nd-surface);
     border: 1px solid var(--nd-border);
     border-radius: 10px;
-    padding: 8px 10px;
+    padding: 10px 12px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
   }
   .kpi-label {
     font-size: 11px;
+    font-weight: 500;
     color: var(--nd-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .kpi-val {
-    font-size: 16px;
+    font-size: 18px;
     font-weight: 700;
-    margin-top: 2px;
+    line-height: 1.2;
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+  }
+  .kpi-unit {
+    font-size: 12px;
+    font-weight: 500;
+    opacity: 0.78;
   }
   .kpi-sub {
     font-size: 11px;
     color: var(--nd-muted);
-    margin-top: 1px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-variant-numeric: tabular-nums;
   }
   .kpi-val.good { color: var(--nd-accent); }
   .kpi-val.warn { color: var(--nd-amber); }
@@ -786,6 +820,15 @@ var CARD_STYLES = `
   button.nd-btn:hover { background: rgba(59, 130, 246, 0.26); }
   button.nd-btn.primary { background: rgba(16, 185, 129, 0.18); border-color: rgba(16, 185, 129, 0.4); }
   button.nd-btn.primary:hover { background: rgba(16, 185, 129, 0.3); }
+  button.nd-btn.full-width {
+    display: flex;
+    width: 100%;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 14px;
+    font-size: 13px;
+    border-radius: 10px;
+  }
 
   .tabs {
     display: flex;
@@ -851,8 +894,10 @@ var CARD_STYLES = `
   .finding.info { border-left-color: var(--nd-cyan); }
   .finding-head {
     display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
     justify-content: space-between;
-    gap: 8px;
+    gap: 4px 8px;
     font-weight: 700;
   }
   .finding-meta {
@@ -868,9 +913,12 @@ var CARD_STYLES = `
 
   .metrics-grid {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 8px;
     margin-bottom: 12px;
+  }
+  @container (min-width: 520px) {
+    .metrics-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
   @media (max-width: 600px) {
     .metrics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -966,6 +1014,12 @@ var NibeDebugCard = class extends HTMLElement {
   getCardSize() {
     return this._config?.layout === "compact" ? 3 : 8;
   }
+  getGridOptions() {
+    return {
+      columns: 12,
+      min_columns: 6
+    };
+  }
   _resolveEntityId() {
     if (this._config?.entity && this._hass?.states?.[this._config.entity]) {
       return this._config.entity;
@@ -1042,7 +1096,7 @@ var NibeDebugCard = class extends HTMLElement {
           <div class="header">
             <div class="title-wrap">
               <div class="icon-box">${PUMP_ICON}</div>
-              <div>
+              <div class="title-meta">
                 <div class="title">${escapeHtml(this._config?.name || tr.title_default)}</div>
                 <div class="subtitle">${escapeHtml(tr.status.warming_up)} (v${CARD_VERSION})</div>
               </div>
@@ -1058,44 +1112,51 @@ var NibeDebugCard = class extends HTMLElement {
     const statusKey = stateObj.state || "warming_up";
     const statusText = tr.status[statusKey] || statusKey;
     const modeText = tr.modes[live.mode] || live.mode || "\u2014";
-    const title = this._config?.name || attrs.friendly_name || tr.title_default;
+    const rawTitle = this._config?.name || attrs.friendly_name || tr.title_default;
+    const title = this._config?.name ? rawTitle : rawTitle.replace(/\s+(Diagnostic Summary|Podsumowanie diagnostyki)$/i, "").trim() || tr.title_default;
     const companions = findCompanionEntities(this._hass, entityId);
+    const fmtKpi = (val, decimals = 1, unit = "") => {
+      if (val === null || val === void 0 || Number.isNaN(Number(val))) {
+        return "\u2014";
+      }
+      return `${Number(val).toFixed(decimals)}${unit ? `<span class="kpi-unit">${escapeHtml(unit)}</span>` : ""}`;
+    };
     const kpiStrip = `
       <div class="kpi-grid">
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
-          <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtNum(live.cop, 2)}</div>
+          <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtKpi(live.cop, 2)}</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
-          <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtNum(e24.cop_24h, 2)}</div>
+          <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtKpi(e24.cop_24h, 2)}</div>
           ${e24.cop_window_hours != null ? `<div class="kpi-sub">${fmtNum(e24.cop_window_hours, 1, "h")}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
-          <div class="kpi-val">${fmtNum(e24.heating_el_kwh, 1, "kWh")}</div>
+          <div class="kpi-val">${fmtKpi(e24.heating_el_kwh, 1, "kWh")}</div>
           ${e24.heating_th_kwh != null || e24.heating_share_pct != null ? `<div class="kpi-sub">${e24.heating_share_pct != null ? fmtNum(e24.heating_share_pct, 0, "%") : ""}${e24.heating_th_kwh != null ? ` \u2192 ${fmtNum(e24.heating_th_kwh, 1, "kWh th")}` : ""}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
-          <div class="kpi-val">${fmtNum(e24.dhw_el_kwh, 1, "kWh")}</div>
+          <div class="kpi-val">${fmtKpi(e24.dhw_el_kwh, 1, "kWh")}</div>
           ${e24.dhw_th_kwh != null || e24.dhw_share_pct != null ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` \u2192 ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>` : ""}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
-          <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtNum(e24.immersion_el_kwh, 2, "kWh")}</div>
+          <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
-          <div class="kpi-val">${fmtNum(live.delta_t, 1, "\xB0C")}</div>
+          <div class="kpi-val">${fmtKpi(live.delta_t, 1, "\xB0C")}</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
-          <div class="kpi-val">${fmtNum(e24.cost_pln, 2, "PLN")}</div>
+          <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
-          <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}%</div>
+          <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}<span class="kpi-unit">%</span></div>
         </div>
       </div>
     `;
@@ -1113,7 +1174,7 @@ var NibeDebugCard = class extends HTMLElement {
         <div class="header">
           <div class="title-wrap">
             <div class="icon-box">${PUMP_ICON}</div>
-            <div>
+            <div class="title-meta">
               <div class="title">${escapeHtml(title)}</div>
               <div class="subtitle">${escapeHtml(modeText)} \xB7 BT1 ${fmtNum(live.bt1_outdoor, 1, "\xB0C")} \xB7 ${fmtNum(live.cpr_freq, 0, "Hz")} \xB7 DM ${fmtNum(live.degree_minutes, 0)}</div>
             </div>
@@ -1123,7 +1184,7 @@ var NibeDebugCard = class extends HTMLElement {
 
         ${kpiStrip}
 
-        ${isCompact ? `<button class="nd-btn primary" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>` : fullPanel}
+        ${isCompact ? `<button class="nd-btn primary full-width" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>` : fullPanel}
       </ha-card>
       ${isCompact && this._modalOpen ? `
         <div class="modal-backdrop" data-action="close-modal">

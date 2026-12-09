@@ -69,9 +69,35 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.strictEqual(card.getCardSize(), 8);
   });
 
-  it("supports compact layout sizing", () => {
+  it("supports compact layout sizing and grid options", () => {
     const card = new NibeDebugCard();
     card.setConfig({ layout: "compact" });
     assert.strictEqual(card.getCardSize(), 3);
+    assert.deepStrictEqual(card.getGridOptions(), { columns: 12, min_columns: 6 });
+  });
+
+  it("strips Diagnostic Summary suffix from default header title and renders kpi units", () => {
+    const card = new NibeDebugCard();
+    card.setConfig({ layout: "compact" });
+    card.hass = {
+      language: "pl",
+      states: {
+        "sensor.nibe_diagnostic_summary": {
+          entity_id: "sensor.nibe_diagnostic_summary",
+          state: "optimal",
+          attributes: {
+            friendly_name: "NIBE BA-SVM 10-200 Diagnostic Summary",
+            health_score: 95,
+            live: { mode: "idle" },
+            energy_24h: { heating_el_kwh: 14.0 },
+          },
+        },
+      },
+    };
+    const html = card.shadowRoot.innerHTML;
+    assert.ok(!html.includes("10-200 Diagnostic Summary"));
+    assert.ok(html.includes(">NIBE BA-SVM 10-200<"));
+    assert.ok(html.includes('<span class="kpi-unit">kWh</span>'));
+    assert.ok(html.includes("full-width"));
   });
 });
