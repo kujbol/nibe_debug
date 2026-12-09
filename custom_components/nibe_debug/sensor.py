@@ -43,6 +43,7 @@ async def async_setup_entry(
             NibeCompressorStarts24hSensor(coordinator),
             NibeHealthScoreSensor(coordinator),
             NibeBaselineSavingsSensor(coordinator),
+            NibeActiveProblemsSensor(coordinator),
         ]
     )
 
@@ -97,6 +98,7 @@ class NibeDiagnosticSummarySensor(_NibeDebugBaseSensor):
             "cycles_24h": cycles,
             "recommendations": d.get("recommendations", []),
             "hardware_alerts": d.get("hardware_alerts", []),
+            "problem_history": d.get("problem_history", [])[-25:],
             "telemetry_readiness": d.get("telemetry_readiness", {}),
             "optimizer": d.get("optimizer", {}),
             "baseline_snapshot": d.get("baseline_snapshot"),
@@ -423,3 +425,62 @@ class NibeBaselineSavingsSensor(_NibeDebugBaseSensor):
                 "metrics": comp.get("metrics", {}),
             }
         return {"baseline_saved": False}
+
+
+class NibeActiveProblemsSensor(_NibeDebugBaseSensor):
+    """Human-readable summary of active hardware alerts and configuration warnings."""
+
+    _attr_translation_key = "active_problems"
+    _attr_icon = "mdi:alert-circle-outline"
+
+    def __init__(self, coordinator: NibeDebugCoordinator) -> None:
+        super().__init__(coordinator, "active_problems")
+        self._attr_name = "Active Problems"
+
+    @property
+    def native_value(self) -> str:
+        d = self._d
+        is_pl = (self.hass.config.language or "").lower().startswith("pl")
+        hw_alerts = d.get("hardware_alerts", [])
+        warn_recs = [
+            r
+            for r in d.get("recommendations", [])
+            if r.get("severity") in ("critical", "warning")
+        ]
+        items = [*hw_alerts, *warn_recs]
+        if not items:
+            return "Brak" if is_pl else "None"
+
+        titles = [
+            str(
+                (item.get("title_pl") or item.get("title_en"))
+                if is_pl
+                else (item.get("title_en") or item.get("title_pl"))
+                or item.get("id")
+                or "Problem"
+            )
+            for item in items
+        ]
+        summary = "; ".join(titles)
+        if len(summary) > 250:
+            return summary[:247] + "..."
+        return summary
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        d = self._d
+        hw_alerts = d.get("hardware_alerts", [])
+        warn_recs = [
+            r
+            for r in d.get("recommendations", [])
+            if r.get("severity") in ("critical", "warning")
+        ]
+        recent_history = list(reversed(d.get("problem_history", [])[-25:]))
+        return {
+            "problem_count": len(hw_alerts) + len(warn_recs),
+            "hardware_alert_count": len(hw_alerts),
+            "recommendation_count": len(warn_recs),
+            "active_hardware_alerts": hw_alerts,
+            "active_recommendations": warn_recs,
+            "recent_history": recent_history,
+        }

@@ -1,6 +1,6 @@
 {
   "name": "nibe-debug-card",
-  "version": "0.3.1",
+  "version": "0.3.2",
   "description": "Lovelace companion diagnostic & optimizer card for Home Assistant NIBE Smart Debugger",
   "type": "module",
   "scripts": {

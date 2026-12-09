@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.3.1";
+var CARD_VERSION = "0.3.2";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -56,6 +56,9 @@ var I18N = {
       no_recs: "No configuration bottlenecks detected right now.",
       hardware: "Hardware Diagnostics & Extra Metrics",
       no_alerts: "No hardware faults or alarms detected.",
+      recent_history: "Recent Problem History",
+      resolved: "Resolved",
+      active: "Active",
       optimizer: "Local G12w & PV Smart Optimizer"
     },
     metrics: {
@@ -154,6 +157,9 @@ var I18N = {
       no_recs: "Brak wykrytych problem\xF3w konfiguracyjnych.",
       hardware: "Diagnostyka sprz\u0119towa i metryki dodatkowe",
       no_alerts: "Brak alarm\xF3w ani anomalii sprz\u0119towych.",
+      recent_history: "Historia wykrytych problem\xF3w",
+      resolved: "Zako\u0144czono",
+      active: "Aktywny",
       optimizer: "Lokalny optymalizator G12w i PV"
     },
     metrics: {
@@ -443,6 +449,7 @@ function renderDiagnosticsPanel({
   const ready = attrs.telemetry_readiness || {};
   const recs = Array.isArray(attrs.recommendations) ? attrs.recommendations : [];
   const alerts = Array.isArray(attrs.hardware_alerts) ? attrs.hardware_alerts : [];
+  const problemHistory = Array.isArray(attrs.problem_history) ? attrs.problem_history.slice(-10).reverse() : [];
   const opt = attrs.optimizer || {};
   const cal = attrs.calibration || {};
   const comp = attrs.baseline_comparison || null;
@@ -557,6 +564,31 @@ function renderDiagnosticsPanel({
                 </div>
               `;
   }).join("") : `<div class="finding info"><div class="finding-body">${escapeHtml(tr.sections.no_alerts)}</div></div>`}
+
+    ${problemHistory.length ? `
+          <div class="section-title">${escapeHtml(tr.sections.recent_history)} (${problemHistory.length})</div>
+          ${problemHistory.map((item) => {
+    const title = lang === "pl" ? item.title_pl || item.title_en : item.title_en || item.title_pl;
+    const detail = lang === "pl" ? item.detail_pl || item.detail_en : item.detail_en || item.detail_pl;
+    const dt = item.ts ? new Date(item.ts * 1e3) : null;
+    const timeStr = dt ? `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}` : "\u2014";
+    const isResolved = Boolean(item.resolved_at);
+    const badge = isResolved ? tr.sections.resolved : tr.sections.active;
+    const metaParts = [timeStr, badge];
+    if (item.menu_ref) metaParts.push(item.menu_ref);
+    if (item.register) metaParts.push(`Reg ${item.register}`);
+    const cls = isResolved ? "info" : item.severity === "critical" ? "critical" : "warning";
+    return `
+                <div class="finding ${cls}">
+                  <div class="finding-head">
+                    <span>${escapeHtml(title || item.id || "")}</span>
+                    <span class="finding-meta">${escapeHtml(metaParts.join(" \xB7 "))}</span>
+                  </div>
+                  ${detail ? `<div class="finding-body">${escapeHtml(detail)}</div>` : ""}
+                </div>
+              `;
+  }).join("")}
+        ` : ""}
 
     <div class="metrics-grid">
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.carnot)}</div><div class="kpi-val">${fmtNum(extra.carnot_efficiency_pct, 1, "%")}</div></div>

@@ -62,10 +62,19 @@ class NibeHardwareProblemBinarySensor(_NibeDebugBaseBinarySensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
-        alerts = (self.coordinator.data or {}).get("hardware_alerts", [])
+        data = self.coordinator.data or {}
+        alerts = data.get("hardware_alerts", [])
+        hw_history = [
+            item
+            for item in data.get("problem_history", [])
+            if item.get("kind") == "hardware"
+        ]
+        recent_hw = list(reversed(hw_history[-10:]))
         return {
             "alert_count": len(alerts),
             "alerts": alerts,
+            "last_alert": recent_hw[0] if recent_hw else None,
+            "recent_hardware_history": recent_hw,
         }
 
 

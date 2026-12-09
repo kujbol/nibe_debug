@@ -9,8 +9,9 @@ import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import ATTR_DEVICE_ID
 from homeassistant.core import CALLBACK_TYPE, Event, HomeAssistant, callback
-from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.event import (
     async_track_state_change_event,
@@ -72,8 +73,10 @@ from .const import (
     DEFAULT_PEAK_PRICE_PLN,
     DEFAULT_TARIFF_MODE,
     DOMAIN,
+    EVENT_PROBLEM,
     HISTORY_MAX_POINTS,
     OPTIMIZER_WRITE_COOLDOWN_SECONDS,
+    PROBLEM_HISTORY_MAX_ITEMS,
 )
 from .registers import (
     NibeDiscoveryResult,
@@ -152,6 +155,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.run_durations_min: list[float] = []
         self.defrost_events: list[float] = []
         self.baseline_snapshot: dict[str, Any] | None = None
+        self.problem_history: list[dict[str, Any]] = []
 
         # User-tunable runtime switches & numbers (persisted + overridden by entities)
         self.settings: dict[str, Any] = {
@@ -179,6 +183,9 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._last_write_val: dict[int, Any] = {}
         self._last_optimizer_action: str = "idle"
         self._unsub_listeners: list[CALLBACK_TYPE] = []
+        self._active_alert_map: dict[str, dict[str, Any]] = {}
+        self._active_rec_map: dict[str, dict[str, Any]] = {}
+        self._problem_tracking_initialized: bool = False
 
     @property
     def device_name(self) -> str:
@@ -275,6 +282,13 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             else:
                 self.baseline_snapshot = snap_b
 
+        if isinstance(stored.get("problem_history"), list):
+            self.problem_history = [
+                dict(item)
+                for item in stored["problem_history"][-PROBLEM_HISTORY_MAX_ITEMS:]
+                if isinstance(item, dict)
+            ]
+
         saved_settings = stored.get("settings")
         if isinstance(saved_settings, dict):
             for key in self.settings:
@@ -295,6 +309,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "run_durations_min": self.run_durations_min[-100:],
             "defrost_events": self.defrost_events[-100:],
             "baseline_snapshot": self.baseline_snapshot,
+            "problem_history": self.problem_history[-PROBLEM_HISTORY_MAX_ITEMS:],
             "settings": self.settings,
         }
         await self._store.async_save(payload)
@@ -961,6 +976,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             icing_duration_min=self._icing_duration_min,
             dhw_heating_supply_rise_c=self._dhw_heating_supply_rise_c,
         )
+        self._track_and_emit_problem_events(now_ts, hardware_alerts, recommendations)
 
         telemetry_ready = any(
             v is not None
@@ -995,6 +1011,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "cycles_24h": to_dict(cycles),
             "recommendations": recommendations,
             "hardware_alerts": hardware_alerts,
+            "problem_history": list(self.problem_history[-PROBLEM_HISTORY_MAX_ITEMS:]),
             "hardware_problem": len(hardware_alerts) > 0,
             "immersion_active": metrics.immersion_el_kw > 0.05,
             "telemetry_readiness": telemetry_info,
@@ -1134,3 +1151,109 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             unsub()
         self._unsub_listeners.clear()
         await self._async_persist(force=True)
+
+    def _track_and_emit_problem_events(
+        self,
+        now_ts: float,
+        hardware_alerts: list[dict[str, Any]],
+        recommendations: list[dict[str, Any]],
+    ) -> None:
+        """Track newly detected/resolved problems, update history, and fire HA logbook events."""
+        device = dr.async_get(self.hass).async_get_device(
+            identifiers={(DOMAIN, self.entry.entry_id)}
+        )
+        device_id = device.id if device else None
+        iso_now = dt_util.now().isoformat()
+
+        warn_recs = [
+            r
+            for r in recommendations
+            if r.get("severity") in ("critical", "warning")
+        ]
+
+        def _sync_category(
+            kind: str,
+            items: list[dict[str, Any]],
+            prev_map: dict[str, dict[str, Any]],
+            emit_initial: bool,
+        ) -> dict[str, dict[str, Any]]:
+            curr_map: dict[str, dict[str, Any]] = {}
+            for item in items:
+                item_id = str(item.get("id") or "")
+                if not item_id:
+                    continue
+                curr_map[item_id] = item
+                if item_id not in prev_map:
+                    entry = {
+                        "ts": int(now_ts),
+                        "detected_at": iso_now,
+                        "resolved_at": None,
+                        "kind": kind,
+                        "id": item_id,
+                        "severity": item.get("severity", "warning"),
+                        "title_en": item.get("title_en"),
+                        "title_pl": item.get("title_pl"),
+                        "detail_en": item.get("detail_en"),
+                        "detail_pl": item.get("detail_pl"),
+                        "register": item.get("register"),
+                        "menu_ref": item.get("menu_ref"),
+                        "suggested_value": item.get("suggested_value"),
+                    }
+                    self.problem_history.append(entry)
+                    self.problem_history = self.problem_history[-PROBLEM_HISTORY_MAX_ITEMS:]
+                    if emit_initial or self._problem_tracking_initialized:
+                        self.hass.bus.async_fire(
+                            EVENT_PROBLEM,
+                            {
+                                ATTR_DEVICE_ID: device_id,
+                                "action": "detected",
+                                "kind": kind,
+                                "id": item_id,
+                                "severity": entry["severity"],
+                                "title_en": entry["title_en"],
+                                "title_pl": entry["title_pl"],
+                                "detail_en": entry["detail_en"],
+                                "detail_pl": entry["detail_pl"],
+                                "register": entry["register"],
+                                "menu_ref": entry["menu_ref"],
+                                "suggested_value": entry["suggested_value"],
+                            },
+                        )
+
+            for item_id, old_item in prev_map.items():
+                if item_id not in curr_map:
+                    for hist_entry in reversed(self.problem_history):
+                        if (
+                            hist_entry.get("id") == item_id
+                            and hist_entry.get("kind") == kind
+                            and hist_entry.get("resolved_at") is None
+                        ):
+                            hist_entry["resolved_at"] = iso_now
+                            hist_entry["resolved_ts"] = int(now_ts)
+                            break
+                    self.hass.bus.async_fire(
+                        EVENT_PROBLEM,
+                        {
+                            ATTR_DEVICE_ID: device_id,
+                            "action": "resolved",
+                            "kind": kind,
+                            "id": item_id,
+                            "severity": old_item.get("severity", "info"),
+                            "title_en": old_item.get("title_en"),
+                            "title_pl": old_item.get("title_pl"),
+                            "detail_en": old_item.get("detail_en"),
+                            "detail_pl": old_item.get("detail_pl"),
+                            "register": old_item.get("register"),
+                            "menu_ref": old_item.get("menu_ref"),
+                            "suggested_value": old_item.get("suggested_value"),
+                        },
+                    )
+            return curr_map
+
+        self._active_alert_map = _sync_category(
+            "hardware", hardware_alerts, self._active_alert_map, emit_initial=True
+        )
+        self._active_rec_map = _sync_category(
+            "config", warn_recs, self._active_rec_map, emit_initial=False
+        )
+        self._problem_tracking_initialized = True

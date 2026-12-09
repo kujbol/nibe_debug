@@ -2,6 +2,7 @@
 
 from unittest.mock import AsyncMock
 
+from homeassistant.components.logbook import LOGBOOK_ENTRY_MESSAGE, LOGBOOK_ENTRY_NAME
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -10,7 +11,9 @@ from custom_components.nibe_debug.const import (
     CONF_BIVALENCE_TEMP,
     CONF_NAME,
     DOMAIN,
+    EVENT_PROBLEM,
 )
+from custom_components.nibe_debug.logbook import async_describe_events
 
 
 async def test_full_setup_entities_and_opt_in_optimizer(hass):
@@ -147,6 +150,83 @@ async def test_full_setup_entities_and_opt_in_optimizer(hass):
     assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_problem_events_logbook_and_active_problems_sensor(hass):
+    nibe_entry = MockConfigEntry(domain="nibe_heatpump", title="VVM320", data={})
+    nibe_entry.add_to_hass(hass)
+
+    reg = er.async_get(hass)
+    s_bt1 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40004", config_entry=nibe_entry)
+    s_bt12 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44058", config_entry=nibe_entry)
+    s_bt3 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44055", config_entry=nibe_entry)
+    s_bt14 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44059", config_entry=nibe_entry)
+    s_hz = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44701", config_entry=nibe_entry)
+    s_prio = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-43086", config_entry=nibe_entry)
+
+    hass.states.async_set(s_bt1.entity_id, "2.0")
+    hass.states.async_set(s_bt12.entity_id, "33.0")
+    hass.states.async_set(s_bt3.entity_id, "28.0")
+    hass.states.async_set(s_bt14.entity_id, "70.0")
+    hass.states.async_set(s_hz.entity_id, "40.0")
+    hass.states.async_set(s_prio.entity_id, "Heat")
+
+    captured_events = []
+    unsub = hass.bus.async_listen(EVENT_PROBLEM, lambda ev: captured_events.append(ev))
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="NIBE BA-SVM 10-200",
+        data={CONF_NAME: "NIBE Debug", CONF_AUTO_ENABLE_ENTITIES: False},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    active_prob = hass.states.get("sensor.nibe_debug_active_problems")
+    assert active_prob is not None
+    assert active_prob.state == "None"
+
+    # Trigger transient BT14 hot-gas hardware alert, then resolve it
+    hass.states.async_set(s_bt14.entity_id, "109.0")
+    await coordinator._async_evaluate_and_publish(run_optimizer=False)
+    await hass.async_block_till_done()
+
+    active_prob = hass.states.get("sensor.nibe_debug_active_problems")
+    assert active_prob is not None
+    assert "BT14" in active_prob.state
+    assert len(active_prob.state) <= 250
+    assert active_prob.attributes["hardware_alert_count"] == 1
+
+    hass.states.async_set(s_bt14.entity_id, "70.0")
+    await coordinator._async_evaluate_and_publish(run_optimizer=False)
+    await hass.async_block_till_done()
+    unsub()
+
+    actions = [ev.data.get("action") for ev in captured_events if ev.data.get("id") == "high_hot_gas_bt14"]
+    assert actions == ["detected", "resolved"]
+
+    hw_bin = hass.states.get("binary_sensor.nibe_debug_hardware_problem")
+    assert hw_bin is not None
+    assert hw_bin.state == "off"
+    assert hw_bin.attributes["last_alert"] is not None
+    assert hw_bin.attributes["last_alert"]["id"] == "high_hot_gas_bt14"
+    assert hw_bin.attributes["last_alert"]["resolved_at"] is not None
+    assert len(hw_bin.attributes["recent_hardware_history"]) == 1
+
+    # Verify HA Logbook formatter describes detected & resolved events cleanly
+    handlers = {}
+    async_describe_events(hass, lambda domain, event_type, fn: handlers.__setitem__((domain, event_type), fn))
+    fmt = handlers[(DOMAIN, EVENT_PROBLEM)]
+    detected_msg = fmt(captured_events[0])
+    resolved_msg = fmt(captured_events[-1])
+    assert detected_msg[LOGBOOK_ENTRY_NAME] == "NIBE Debug"
+    assert "BT14" in detected_msg[LOGBOOK_ENTRY_MESSAGE]
+    assert "105" in detected_msg[LOGBOOK_ENTRY_MESSAGE]
+    assert "Resolved:" in resolved_msg[LOGBOOK_ENTRY_MESSAGE]
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_defrost_does_not_inflate_starts_and_thermal_sensors(hass):
     nibe_entry = MockConfigEntry(domain="nibe_heatpump", title="VVM320", data={})
     nibe_entry.add_to_hass(hass)
@@ -223,5 +303,82 @@ async def test_defrost_does_not_inflate_starts_and_thermal_sensors(hass):
         }
     )
     assert coordinator.baseline_snapshot is None
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_problem_events_logbook_and_active_problems_sensor(hass):
+    nibe_entry = MockConfigEntry(domain="nibe_heatpump", title="VVM320", data={})
+    nibe_entry.add_to_hass(hass)
+
+    reg = er.async_get(hass)
+    s_bt1 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40004", config_entry=nibe_entry)
+    s_bt12 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44058", config_entry=nibe_entry)
+    s_bt3 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44055", config_entry=nibe_entry)
+    s_bt14 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44059", config_entry=nibe_entry)
+    s_hz = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44701", config_entry=nibe_entry)
+    s_prio = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-43086", config_entry=nibe_entry)
+
+    hass.states.async_set(s_bt1.entity_id, "2.0")
+    hass.states.async_set(s_bt12.entity_id, "33.0")
+    hass.states.async_set(s_bt3.entity_id, "28.0")
+    hass.states.async_set(s_bt14.entity_id, "70.0")
+    hass.states.async_set(s_hz.entity_id, "40.0")
+    hass.states.async_set(s_prio.entity_id, "Heat")
+
+    captured_events = []
+    unsub = hass.bus.async_listen(EVENT_PROBLEM, lambda ev: captured_events.append(ev))
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="NIBE BA-SVM 10-200",
+        data={CONF_NAME: "NIBE Debug", CONF_AUTO_ENABLE_ENTITIES: False},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    active_prob = hass.states.get("sensor.nibe_debug_active_problems")
+    assert active_prob is not None
+    assert active_prob.state == "None"
+
+    # Trigger transient BT14 hot-gas hardware alert, then resolve it
+    hass.states.async_set(s_bt14.entity_id, "109.0")
+    await coordinator._async_evaluate_and_publish(run_optimizer=False)
+    await hass.async_block_till_done()
+
+    active_prob = hass.states.get("sensor.nibe_debug_active_problems")
+    assert active_prob is not None
+    assert "BT14" in active_prob.state
+    assert len(active_prob.state) <= 250
+    assert active_prob.attributes["hardware_alert_count"] == 1
+
+    hass.states.async_set(s_bt14.entity_id, "70.0")
+    await coordinator._async_evaluate_and_publish(run_optimizer=False)
+    await hass.async_block_till_done()
+    unsub()
+
+    actions = [ev.data.get("action") for ev in captured_events if ev.data.get("id") == "high_hot_gas_bt14"]
+    assert actions == ["detected", "resolved"]
+
+    hw_bin = hass.states.get("binary_sensor.nibe_debug_hardware_problem")
+    assert hw_bin is not None
+    assert hw_bin.state == "off"
+    assert hw_bin.attributes["last_alert"] is not None
+    assert hw_bin.attributes["last_alert"]["id"] == "high_hot_gas_bt14"
+    assert hw_bin.attributes["last_alert"]["resolved_at"] is not None
+    assert len(hw_bin.attributes["recent_hardware_history"]) == 1
+
+    # Verify HA Logbook formatter describes detected & resolved events cleanly
+    handlers = {}
+    async_describe_events(hass, lambda domain, event_type, fn: handlers.__setitem__((domain, event_type), fn))
+    fmt = handlers[(DOMAIN, EVENT_PROBLEM)]
+    detected_msg = fmt(captured_events[0])
+    resolved_msg = fmt(captured_events[-1])
+    assert detected_msg[LOGBOOK_ENTRY_NAME] == "NIBE Debug"
+    assert "BT14" in detected_msg[LOGBOOK_ENTRY_MESSAGE]
+    assert "105" in detected_msg[LOGBOOK_ENTRY_MESSAGE]
+    assert "Resolved:" in resolved_msg[LOGBOOK_ENTRY_MESSAGE]
 
     assert await hass.config_entries.async_unload(entry.entry_id)

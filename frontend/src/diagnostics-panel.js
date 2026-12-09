@@ -19,6 +19,9 @@ export function renderDiagnosticsPanel({
   const ready = attrs.telemetry_readiness || {};
   const recs = Array.isArray(attrs.recommendations) ? attrs.recommendations : [];
   const alerts = Array.isArray(attrs.hardware_alerts) ? attrs.hardware_alerts : [];
+  const problemHistory = Array.isArray(attrs.problem_history)
+    ? attrs.problem_history.slice(-10).reverse()
+    : [];
   const opt = attrs.optimizer || {};
   const cal = attrs.calibration || {};
   const comp = attrs.baseline_comparison || null;
@@ -169,6 +172,39 @@ export function renderDiagnosticsPanel({
             })
             .join("")
         : `<div class="finding info"><div class="finding-body">${escapeHtml(tr.sections.no_alerts)}</div></div>`
+    }
+
+    ${
+      problemHistory.length
+        ? `
+          <div class="section-title">${escapeHtml(tr.sections.recent_history)} (${problemHistory.length})</div>
+          ${problemHistory
+            .map((item) => {
+              const title = lang === "pl" ? item.title_pl || item.title_en : item.title_en || item.title_pl;
+              const detail = lang === "pl" ? item.detail_pl || item.detail_en : item.detail_en || item.detail_pl;
+              const dt = item.ts ? new Date(item.ts * 1000) : null;
+              const timeStr = dt
+                ? `${String(dt.getHours()).padStart(2, "0")}:${String(dt.getMinutes()).padStart(2, "0")}`
+                : "—";
+              const isResolved = Boolean(item.resolved_at);
+              const badge = isResolved ? tr.sections.resolved : tr.sections.active;
+              const metaParts = [timeStr, badge];
+              if (item.menu_ref) metaParts.push(item.menu_ref);
+              if (item.register) metaParts.push(`Reg ${item.register}`);
+              const cls = isResolved ? "info" : item.severity === "critical" ? "critical" : "warning";
+              return `
+                <div class="finding ${cls}">
+                  <div class="finding-head">
+                    <span>${escapeHtml(title || item.id || "")}</span>
+                    <span class="finding-meta">${escapeHtml(metaParts.join(" · "))}</span>
+                  </div>
+                  ${detail ? `<div class="finding-body">${escapeHtml(detail)}</div>` : ""}
+                </div>
+              `;
+            })
+            .join("")}
+        `
+        : ""
     }
 
     <div class="metrics-grid">

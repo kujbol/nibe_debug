@@ -6,6 +6,8 @@ from dataclasses import dataclass
 
 DOMAIN = "nibe_debug"
 DEFAULT_NAME = "NIBE BA-SVM 10-200"
+EVENT_PROBLEM = f"{DOMAIN}_problem"
+PROBLEM_HISTORY_MAX_ITEMS = 50
 
 # Frontend Lovelace card bundle paths
 FRONTEND_DIR = "frontend"

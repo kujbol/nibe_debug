@@ -96,7 +96,8 @@
       "delta_t": { "name": "Supply Return Delta-T" },
       "compressor_starts_24h": { "name": "Compressor Starts 24h" },
       "efficiency_score": { "name": "Efficiency Score" },
-      "baseline_savings_pct": { "name": "Baseline Energy Change" }
+      "baseline_savings_pct": { "name": "Baseline Energy Change" },
+      "active_problems": { "name": "Active Problems" }
     },
     "binary_sensor": {
       "hardware_problem": { "name": "Hardware Problem" },
