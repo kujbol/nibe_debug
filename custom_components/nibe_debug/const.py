@@ -80,6 +80,7 @@ BUS_SATURATION_THRESHOLD = 42
 HISTORY_MAX_POINTS = 288  # 24 hours at 5-minute resolution
 NIBE_LOG_SET_MAX_SLOTS = 20
 DEFAULT_NIBE_MODEL_ID = 9350  # BA-SVM 10-200 / VVM320 firmware family
+BATTERY_ROUND_TRIP_EFFICIENCY = 0.90
 
 # Dead EB100 registers on BA-SVM 10-200 split hydroboxes (report unknown/0 when EB101 is active)
 DEPRECATED_EB100_REGISTERS: tuple[int, ...] = (

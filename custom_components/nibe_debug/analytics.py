@@ -7,6 +7,7 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from .const import (
+    BATTERY_ROUND_TRIP_EFFICIENCY,
     BUS_SATURATION_THRESHOLD,
     DEFAULT_BIVALENCE_TEMP,
     DEFAULT_CHEAP_PRICE_PLN,
@@ -122,6 +123,8 @@ class EnergyAccumulators:
     g12w_cheap_el_kwh: float = 0.0
     g12w_peak_el_kwh: float = 0.0
     pv_covered_el_kwh: float = 0.0
+    battery_covered_el_kwh: float = 0.0
+    battery_avg_price_pln: float | None = None
     total_cost_pln: float = 0.0
     gross_cost_pln: float = 0.0
     hdd_accumulated: float = 0.0
@@ -375,6 +378,7 @@ def integrate_energy_step(
     snap: TelemetrySnapshot,
     dt_seconds: float,
     config: dict[str, Any] | None = None,
+    prev_battery_soc: float | None = None,
 ) -> None:
     """Integrate electrical/thermal energy and PLN cost over a single interval."""
     if dt_seconds <= 0:
@@ -420,23 +424,59 @@ def integrate_energy_step(
 
     acc.gross_cost_pln += el_kwh * unit_price
 
-    # Offset cost using Grid Import (if linked) or PV surplus after conservative 0.6 kW house base load
+    # Track blended battery charge cost (PV = 0 PLN/kWh vs grid = unit_price / round-trip eff.)
+    surplus_pv_kw = max(0.0, (snap.pv_power_kw or 0.0) - 0.6)
+    if snap.battery_soc is not None and prev_battery_soc is not None:
+        delta_soc = snap.battery_soc - prev_battery_soc
+        if delta_soc >= 0.5:
+            if surplus_pv_kw > 0.3 and (snap.grid_import_kw or 0.0) < 0.3:
+                charge_price = 0.0
+            else:
+                charge_price = unit_price / BATTERY_ROUND_TRIP_EFFICIENCY
+            current_avg = (
+                acc.battery_avg_price_pln
+                if acc.battery_avg_price_pln is not None
+                else (cheap_price / BATTERY_ROUND_TRIP_EFFICIENCY)
+            )
+            w = min(0.5, delta_soc / max(10.0, snap.battery_soc))
+            acc.battery_avg_price_pln = round(
+                max(
+                    0.0,
+                    min(
+                        peak_price / BATTERY_ROUND_TRIP_EFFICIENCY,
+                        current_avg * (1.0 - w) + charge_price * w,
+                    ),
+                ),
+                4,
+            )
+
+    # 3-way split: Grid Import vs Direct PV Surplus vs Battery Discharge
     if snap.grid_import_kw is not None and metrics.electrical_kw > 0.05:
         grid_hp_kw = min(metrics.electrical_kw, max(0.0, snap.grid_import_kw))
+        non_grid_kw = max(0.0, metrics.electrical_kw - grid_hp_kw)
+        direct_pv_kw = min(non_grid_kw, surplus_pv_kw)
+        battery_kw = max(0.0, non_grid_kw - direct_pv_kw)
         grid_kwh = grid_hp_kw * dt_h
-        pv_kwh = max(0.0, el_kwh - grid_kwh)
+        pv_kwh = direct_pv_kw * dt_h
+        battery_kwh = battery_kw * dt_h
     else:
-        surplus_pv_kw = max(0.0, (snap.pv_power_kw or 0.0) - 0.6)
-        pv_fraction = (
-            min(1.0, surplus_pv_kw / metrics.electrical_kw)
-            if metrics.electrical_kw > 0.05 and surplus_pv_kw > 0.0
+        direct_pv_kw = (
+            min(metrics.electrical_kw, surplus_pv_kw)
+            if metrics.electrical_kw > 0.05
             else 0.0
         )
-        pv_kwh = el_kwh * pv_fraction
+        pv_kwh = direct_pv_kw * dt_h
+        battery_kwh = 0.0
         grid_kwh = max(0.0, el_kwh - pv_kwh)
 
+    battery_unit_price = (
+        acc.battery_avg_price_pln
+        if acc.battery_avg_price_pln is not None
+        else (cheap_price / BATTERY_ROUND_TRIP_EFFICIENCY)
+    )
     acc.pv_covered_el_kwh += pv_kwh
-    acc.total_cost_pln += grid_kwh * unit_price
+    acc.battery_covered_el_kwh += battery_kwh
+    acc.total_cost_pln += (grid_kwh * unit_price) + (battery_kwh * battery_unit_price)
 
     if snap.bt1_outdoor is not None and snap.bt1_outdoor < 15.0:
         # Heating Degree Days (base 18 C)

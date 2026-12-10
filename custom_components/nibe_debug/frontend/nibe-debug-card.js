@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.3.3";
+var CARD_VERSION = "0.3.4";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -1153,6 +1153,12 @@ var NibeDebugCard = class extends HTMLElement {
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
+          ${(() => {
+      const parts = [];
+      if ((e24.battery_covered_el_kwh || 0) > 0.05) parts.push(`BAT ${fmtNum(e24.battery_covered_el_kwh, 1)}`);
+      if ((e24.pv_covered_el_kwh || 0) > 0.05) parts.push(`PV ${fmtNum(e24.pv_covered_el_kwh, 1)}`);
+      return parts.length ? `<div class="kpi-sub">${escapeHtml(parts.join(" \xB7 "))} kWh</div>` : "";
+    })()}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>

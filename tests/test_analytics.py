@@ -290,3 +290,67 @@ def test_cop_window_excludes_steps_without_thermal_data():
     assert abs(acc.heating_el_kwh - 2.0 * acc.cop_heating_el_kwh) < 1e-6
     assert acc.cop_valid_hours == 0.25
     assert abs((acc.cop_heating_th_kwh / acc.cop_heating_el_kwh) - metrics.cop) < 0.1
+
+
+def test_battery_aware_g12w_cost_model():
+    # 1. Peak hour running off winter grid-charged battery (grid_import_kw = 0, pv = 0)
+    snap_bat = TelemetrySnapshot(
+        bt1_outdoor=0.0,
+        bt12_condenser_out=33.0,
+        bt3_return=28.0,
+        cpr_freq=40.0,
+        eb101_current=7.0,
+        eb101_charge_pump_speed=65.0,
+        pv_power_kw=0.0,
+        grid_import_kw=0.0,
+        battery_soc=65.0,
+        prio="Heat",
+    )
+    peak_dt = datetime(2026, 12, 10, 10, 0)  # Peak G12w
+    cfg = {"cheap_price_pln": 0.72, "peak_price_pln": 1.25}
+    metrics = compute_instant_metrics(snap_bat, peak_dt, cfg)
+    acc = EnergyAccumulators()
+    integrate_energy_step(acc, metrics, snap_bat, dt_seconds=900.0, config=cfg, prev_battery_soc=66.0)
+
+    el_kwh = metrics.electrical_kw * 0.25
+    assert abs(acc.battery_covered_el_kwh - el_kwh) < 1e-6
+    assert acc.pv_covered_el_kwh == 0.0
+    assert abs(acc.total_cost_pln - el_kwh * (0.72 / 0.90)) < 1e-3
+    assert abs(acc.gross_cost_pln - el_kwh * 1.25) < 1e-3
+    assert 0.0 < acc.total_cost_pln < acc.gross_cost_pln
+
+    # 2. Sunny PV charging pulls blended battery price below cheap_price / 0.90
+    snap_pv_charge = TelemetrySnapshot(
+        bt1_outdoor=4.0,
+        bt12_condenser_out=31.0,
+        bt3_return=27.0,
+        cpr_freq=30.0,
+        eb101_current=5.0,
+        eb101_charge_pump_speed=60.0,
+        pv_power_kw=4.0,
+        grid_import_kw=0.0,
+        battery_soc=60.0,
+        prio="Heat",
+    )
+    m_pv = compute_instant_metrics(snap_pv_charge, datetime(2026, 12, 10, 11, 0), cfg)
+    integrate_energy_step(acc, m_pv, snap_pv_charge, dt_seconds=900.0, config=cfg, prev_battery_soc=40.0)
+    assert acc.battery_avg_price_pln is not None
+    assert acc.battery_avg_price_pln < (0.72 / 0.90)
+
+    # 3. Night grid charging pulls blended battery price back up toward cheap_price / 0.90
+    pv_blended_price = acc.battery_avg_price_pln
+    snap_night_charge = TelemetrySnapshot(
+        bt1_outdoor=-1.0,
+        bt12_condenser_out=33.0,
+        bt3_return=28.0,
+        cpr_freq=40.0,
+        eb101_current=7.0,
+        eb101_charge_pump_speed=65.0,
+        pv_power_kw=0.0,
+        grid_import_kw=3.0,
+        battery_soc=60.0,
+        prio="Heat",
+    )
+    m_night = compute_instant_metrics(snap_night_charge, datetime(2026, 12, 10, 2, 0), cfg)
+    integrate_energy_step(acc, m_night, snap_night_charge, dt_seconds=900.0, config=cfg, prev_battery_soc=40.0)
+    assert acc.battery_avg_price_pln > pv_blended_price

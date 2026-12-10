@@ -206,6 +206,12 @@ export class NibeDebugCard extends HTMLElement {
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
+          ${(() => {
+            const parts = [];
+            if ((e24.battery_covered_el_kwh || 0) > 0.05) parts.push(`BAT ${fmtNum(e24.battery_covered_el_kwh, 1)}`);
+            if ((e24.pv_covered_el_kwh || 0) > 0.05) parts.push(`PV ${fmtNum(e24.pv_covered_el_kwh, 1)}`);
+            return parts.length ? `<div class="kpi-sub">${escapeHtml(parts.join(" · "))} kWh</div>` : "";
+          })()}
         </div>
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>

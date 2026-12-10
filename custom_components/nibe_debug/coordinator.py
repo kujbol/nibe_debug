@@ -186,6 +186,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._active_alert_map: dict[str, dict[str, Any]] = {}
         self._active_rec_map: dict[str, dict[str, Any]] = {}
         self._problem_tracking_initialized: bool = False
+        self._prev_battery_soc: float | None = None
 
     @property
     def device_name(self) -> str:
@@ -244,12 +245,15 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 "g12w_cheap_el_kwh",
                 "g12w_peak_el_kwh",
                 "pv_covered_el_kwh",
+                "battery_covered_el_kwh",
                 "total_cost_pln",
                 "gross_cost_pln",
                 "hdd_accumulated",
             ):
                 if field_name in acc_data and isinstance(acc_data[field_name], (int, float)):
                     setattr(self.accumulators, field_name, float(acc_data[field_name]))
+            if isinstance(acc_data.get("battery_avg_price_pln"), (int, float)):
+                self.accumulators.battery_avg_price_pln = float(acc_data["battery_avg_price_pln"])
             if "gross_cost_pln" not in acc_data:
                 self.accumulators.gross_cost_pln = self.accumulators.total_cost_pln
 
@@ -598,8 +602,10 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cheap_el = delta("g12w_cheap", self.accumulators.g12w_cheap_el_kwh)
         peak_el = delta("g12w_peak", self.accumulators.g12w_peak_el_kwh)
         pv_el = delta("pv_covered", self.accumulators.pv_covered_el_kwh)
+        battery_el = delta("battery_covered", self.accumulators.battery_covered_el_kwh)
         cost_pln = round(delta("cost_pln", self.accumulators.total_cost_pln), 2)
         gross_cost_pln = round(delta("gross_cost_pln", self.accumulators.gross_cost_pln), 2)
+        cost_savings_pln = round(max(0.0, gross_cost_pln - cost_pln), 2)
         hdd = round(delta("hdd", self.accumulators.hdd_accumulated), 3)
 
         total_el = round(heat_el + dhw_el + defrost_el, 3)
@@ -715,8 +721,15 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "cheap_share_pct": cheap_share,
             "peak_share_pct": peak_share,
             "pv_covered_el_kwh": pv_el,
+            "battery_covered_el_kwh": battery_el,
+            "battery_avg_price_pln": (
+                round(self.accumulators.battery_avg_price_pln, 2)
+                if self.accumulators.battery_avg_price_pln is not None
+                else None
+            ),
             "cost_pln": cost_pln,
             "gross_cost_pln": gross_cost_pln,
+            "cost_savings_pln": cost_savings_pln,
             "cost_per_kwh_th": cost_per_kwh_th,
             "thermal_kwh_per_hdd": thermal_per_hdd,
             "hdd_24h": hdd,
@@ -780,6 +793,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "g12w_cheap": self.accumulators.g12w_cheap_el_kwh,
             "g12w_peak": self.accumulators.g12w_peak_el_kwh,
             "pv_covered": self.accumulators.pv_covered_el_kwh,
+            "battery_covered": self.accumulators.battery_covered_el_kwh,
             "cost_pln": self.accumulators.total_cost_pln,
             "gross_cost_pln": self.accumulators.gross_cost_pln,
             "hdd": self.accumulators.hdd_accumulated,
@@ -926,8 +940,17 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         metrics = compute_instant_metrics(snap, dt_now, cfg)
         if dt_seconds > 0:
-            integrate_energy_step(self.accumulators, metrics, snap, dt_seconds, cfg)
+            integrate_energy_step(
+                self.accumulators,
+                metrics,
+                snap,
+                dt_seconds,
+                cfg,
+                prev_battery_soc=self._prev_battery_soc,
+            )
             self._update_edge_trackers(snap, metrics, now_ts, dt_seconds)
+        if snap.battery_soc is not None:
+            self._prev_battery_soc = snap.battery_soc
 
         energy_24h = self._compute_energy_24h(now_ts, snap, metrics)
         self._record_history_bucket(now_ts, snap, metrics, energy_24h)
