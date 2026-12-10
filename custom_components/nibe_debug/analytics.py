@@ -18,6 +18,7 @@ from .const import (
     DEFAULT_TARIFF_MODE,
     EMITTER_DELTA_T_TARGETS,
     NIBE_ALARM_DESCRIPTIONS,
+    NIBE_INFO_ALARM_CODES,
     TARIFF_G12W,
 )
 
@@ -194,7 +195,7 @@ def is_defrost_active(defrosting: str | None) -> bool:
 
 def classify_mode(snap: TelemetrySnapshot) -> str:
     """Determine operating mode from Prio, Defrosting, Compressor Hz, and Immersion power."""
-    if is_defrost_active(snap.defrosting):
+    if is_defrost_active(snap.defrosting) or snap.alarm == 183 or snap.eb101_alarm == 183:
         return "defrost"
 
     prio = normalize_prio(snap.prio)
@@ -948,6 +949,8 @@ def detect_hardware_faults(
     ):
         if code is not None and int(code) > 0:
             alarm_id = int(code)
+            if alarm_id in NIBE_INFO_ALARM_CODES:
+                continue
             desc_en, desc_pl = NIBE_ALARM_DESCRIPTIONS.get(
                 alarm_id,
                 (f"Active NIBE alarm #{alarm_id}", f"Aktywny alarm NIBE nr {alarm_id}"),

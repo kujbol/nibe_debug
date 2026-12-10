@@ -154,6 +154,9 @@ ALL_RECOMMENDED_REGISTERS: tuple[NibeRegisterSpec, ...] = LOG_SET_REGISTERS + TI
 REGISTER_BY_KEY: dict[str, NibeRegisterSpec] = {r.key: r for r in ALL_RECOMMENDED_REGISTERS}
 REGISTER_BY_ADDRESS: dict[int, NibeRegisterSpec] = {r.address: r for r in ALL_RECOMMENDED_REGISTERS}
 
+# Informational NIBE status codes on alarm registers that do not represent hardware faults
+NIBE_INFO_ALARM_CODES: frozenset[int] = frozenset({183})
+
 # Common NIBE BA-SVM / VVM320 / EB101 (F2040/AMS/HBS) alarm codes
 NIBE_ALARM_DESCRIPTIONS: dict[int, tuple[str, str]] = {
     45: ("Low pressure / defrost / outdoor communication warning", "Ostrzeżenie niskiego ciśnienia / odszraniania / komunikacji EB101"),
@@ -161,6 +164,7 @@ NIBE_ALARM_DESCRIPTIONS: dict[int, tuple[str, str]] = {
     162: ("High condenser out temperature (BT12)", "Za wysoka temperatura na wyjściu skraplacza (BT12)"),
     163: ("High condenser return temperature (BT3)", "Za wysoka temperatura powrotu skraplacza (BT3)"),
     181: ("Communication lost with accessory / MODBUS40 / NibeGW", "Utrata komunikacji z akcesorium / MODBUS40 / NibeGW"),
+    183: ("Defrosting in progress (informational)", "Trwa odszranianie jednostki zewnętrznej (informacja)"),
     220: ("Low flow / Flow sensor BF1 fault", "Zbyt niski przepływ lub błąd przepływomierza BF1"),
     251: ("Communication fault EB101 outdoor unit", "Błąd komunikacji z jednostką zewnętrzną EB101"),
     280: ("High pressure switch / pressostat tripped", "Zadziałał presostat wysokiego ciśnienia (HP)"),

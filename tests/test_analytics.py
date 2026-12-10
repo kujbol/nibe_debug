@@ -354,3 +354,18 @@ def test_battery_aware_g12w_cost_model():
     m_night = compute_instant_metrics(snap_night_charge, datetime(2026, 12, 10, 2, 0), cfg)
     integrate_energy_step(acc, m_night, snap_night_charge, dt_seconds=900.0, config=cfg, prev_battery_soc=40.0)
     assert acc.battery_avg_price_pln > pv_blended_price
+
+
+def test_alarm_183_treated_as_defrost_not_hardware_fault():
+    snap = TelemetrySnapshot(
+        bt1_outdoor=-1.5,
+        bt12_condenser_out=29.0,
+        bt3_return=26.0,
+        cpr_freq=55.0,
+        alarm=183,
+        prio="Heat",
+    )
+    metrics = compute_instant_metrics(snap, datetime(2026, 12, 10, 12, 45))
+    assert metrics.mode == "defrost"
+    alerts = detect_hardware_faults(snap, metrics, CycleSummary())
+    assert alerts == []
