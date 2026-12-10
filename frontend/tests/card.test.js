@@ -61,6 +61,11 @@ describe("Frontend Card - NibeDebugCard", () => {
     const html = card.shadowRoot.innerHTML;
     assert.ok(html.includes("Chwilowe COP"));
     assert.ok(html.includes("3.85"));
+    assert.ok(html.includes("Delta-T"));
+    assert.ok(html.includes("Ocena"));
+    assert.ok(html.includes("Dom"));
+    assert.ok(html.includes("Ciepła woda"));
+    assert.ok(html.includes("Woda CO"));
     assert.ok(html.includes("78 %"));
     assert.ok(html.includes("Walidacja pomiaru"));
     assert.ok(html.includes("-18.5%"));
@@ -76,7 +81,7 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.deepStrictEqual(card.getGridOptions(), { columns: 12, min_columns: 6 });
   });
 
-  it("strips Diagnostic Summary suffix from default header title and renders kpi units", () => {
+  it("renders temperature strip and omits delta-t and health score in compact layout", () => {
     const card = new NibeDebugCard();
     card.setConfig({ layout: "compact" });
     card.hass = {
@@ -88,7 +93,7 @@ describe("Frontend Card - NibeDebugCard", () => {
           attributes: {
             friendly_name: "NIBE BA-SVM 10-200 Diagnostic Summary",
             health_score: 95,
-            live: { mode: "idle" },
+            live: { mode: "idle", room_temp: 21.4, target_room_temp: 21.0, bt7_hw_top: 48.2, effective_supply: 31.5, delta_t: 4.5 },
             energy_24h: { heating_el_kwh: 14.0 },
           },
         },
@@ -98,6 +103,14 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.ok(!html.includes("10-200 Diagnostic Summary"));
     assert.ok(html.includes(">NIBE BA-SVM 10-200<"));
     assert.ok(html.includes('<span class="kpi-unit">kWh</span>'));
+    assert.ok(html.includes("Dom"));
+    assert.ok(html.includes("21.4"));
+    assert.ok(html.includes("Ciepła woda"));
+    assert.ok(html.includes("48.2"));
+    assert.ok(html.includes("Woda CO"));
+    assert.ok(html.includes("31.5"));
+    assert.ok(!html.includes("Delta-T"));
+    assert.ok(!html.includes("Ocena"));
     assert.ok(html.includes("full-width"));
   });
 });

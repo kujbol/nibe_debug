@@ -94,6 +94,28 @@ export const CARD_STYLES = `
   .badge.hardware_alert { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
   .badge.warming_up { background: rgba(148, 163, 184, 0.18); color: var(--nd-muted); }
 
+  .temp-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .temp-tile {
+    background: var(--nd-surface);
+    border: 1px solid var(--nd-border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+  }
+  .temp-tile.home { border-top: 2px solid var(--nd-accent); }
+  .temp-tile.dhw { border-top: 2px solid var(--nd-amber); }
+  .temp-tile.heating { border-top: 2px solid var(--nd-red); }
+
   .kpi-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -102,6 +124,7 @@ export const CARD_STYLES = `
   }
   @container (min-width: 560px) {
     .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .kpi-grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 
   .kpi {

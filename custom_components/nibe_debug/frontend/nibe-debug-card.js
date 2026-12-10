@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.3.4";
+var CARD_VERSION = "0.3.5";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -41,6 +41,12 @@ var I18N = {
       delta_t: "Delta-T (Supply-Ret)",
       cost_24h: "24h Est. Cost",
       score: "Health Score"
+    },
+    temps: {
+      home: "Home",
+      dhw: "Hot Water",
+      heating: "Heating Water",
+      target: "Target"
     },
     telemetry: {
       title: "Telemetry & USB LOG.SET",
@@ -142,6 +148,12 @@ var I18N = {
       delta_t: "Delta-T (Zasil.-Powr.)",
       cost_24h: "Koszt 24h",
       score: "Ocena"
+    },
+    temps: {
+      home: "Dom",
+      dhw: "Ciep\u0142a woda",
+      heating: "Woda CO",
+      target: "Cel"
     },
     telemetry: {
       title: "Telemetria i plik USB LOG.SET",
@@ -707,6 +719,28 @@ var CARD_STYLES = `
   .badge.hardware_alert { background: rgba(239, 68, 68, 0.2); color: #ef4444; }
   .badge.warming_up { background: rgba(148, 163, 184, 0.18); color: var(--nd-muted); }
 
+  .temp-grid {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+
+  .temp-tile {
+    background: var(--nd-surface);
+    border: 1px solid var(--nd-border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 3px;
+  }
+  .temp-tile.home { border-top: 2px solid var(--nd-accent); }
+  .temp-tile.dhw { border-top: 2px solid var(--nd-amber); }
+  .temp-tile.heating { border-top: 2px solid var(--nd-red); }
+
   .kpi-grid {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -715,6 +749,7 @@ var CARD_STYLES = `
   }
   @container (min-width: 560px) {
     .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    .kpi-grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 
   .kpi {
@@ -1115,14 +1150,37 @@ var NibeDebugCard = class extends HTMLElement {
     const rawTitle = this._config?.name || attrs.friendly_name || tr.title_default;
     const title = this._config?.name ? rawTitle : rawTitle.replace(/\s+(Diagnostic Summary|Podsumowanie diagnostyki)$/i, "").trim() || tr.title_default;
     const companions = findCompanionEntities(this._hass, entityId);
+    const isCompact = this._config?.layout === "compact";
     const fmtKpi = (val, decimals = 1, unit = "") => {
       if (val === null || val === void 0 || Number.isNaN(Number(val))) {
         return "\u2014";
       }
       return `${Number(val).toFixed(decimals)}${unit ? `<span class="kpi-unit">${escapeHtml(unit)}</span>` : ""}`;
     };
-    const kpiStrip = `
-      <div class="kpi-grid">
+    const homeTemp = live.room_temp;
+    const dhwTemp = live.bt7_hw_top ?? live.bt6_hw_load;
+    const heatingTemp = live.effective_supply ?? live.bt2_supply ?? live.bt12_condenser_out;
+    const tempStrip = `
+      <div class="temp-grid">
+        <div class="temp-tile home">
+          <div class="kpi-label">${escapeHtml(tr.temps.home)}</div>
+          <div class="kpi-val">${fmtKpi(homeTemp, 1, "\xB0C")}</div>
+          ${live.target_room_temp != null ? `<div class="kpi-sub">${escapeHtml(tr.temps.target)} ${fmtNum(live.target_room_temp, 1, "\xB0C")}</div>` : ""}
+        </div>
+        <div class="temp-tile dhw">
+          <div class="kpi-label">${escapeHtml(tr.temps.dhw)}</div>
+          <div class="kpi-val">${fmtKpi(dhwTemp, 1, "\xB0C")}</div>
+          ${live.bt7_hw_top != null && live.bt6_hw_load != null ? `<div class="kpi-sub">BT6 ${fmtNum(live.bt6_hw_load, 1, "\xB0C")}</div>` : ""}
+        </div>
+        <div class="temp-tile heating">
+          <div class="kpi-label">${escapeHtml(tr.temps.heating)}</div>
+          <div class="kpi-val">${fmtKpi(heatingTemp, 1, "\xB0C")}</div>
+          ${live.calc_supply_s1 != null ? `<div class="kpi-sub">S1 ${fmtNum(live.calc_supply_s1, 1, "\xB0C")}</div>` : ""}
+        </div>
+      </div>
+    `;
+    const buildKpiStrip = (compact) => `
+      <div class="kpi-grid ${compact ? "compact" : ""}">
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
           <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtKpi(live.cop, 2)}</div>
@@ -1146,10 +1204,12 @@ var NibeDebugCard = class extends HTMLElement {
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
           <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
         </div>
+        ${compact ? "" : `
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
           <div class="kpi-val">${fmtKpi(live.delta_t, 1, "\xB0C")}</div>
         </div>
+        `}
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
@@ -1160,13 +1220,14 @@ var NibeDebugCard = class extends HTMLElement {
       return parts.length ? `<div class="kpi-sub">${escapeHtml(parts.join(" \xB7 "))} kWh</div>` : "";
     })()}
         </div>
+        ${compact ? "" : `
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
           <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}<span class="kpi-unit">%</span></div>
         </div>
+        `}
       </div>
     `;
-    const isCompact = this._config?.layout === "compact";
     const fullPanel = renderDiagnosticsPanel({
       attrs,
       companions,
@@ -1188,7 +1249,8 @@ var NibeDebugCard = class extends HTMLElement {
           <span class="badge ${escapeHtml(statusKey)}">${escapeHtml(statusText)}</span>
         </div>
 
-        ${kpiStrip}
+        ${tempStrip}
+        ${buildKpiStrip(isCompact)}
 
         ${isCompact ? `<button class="nd-btn primary full-width" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>` : fullPanel}
       </ha-card>
@@ -1199,6 +1261,8 @@ var NibeDebugCard = class extends HTMLElement {
               <div class="title">${escapeHtml(title)}</div>
               <button class="nd-btn" data-action="close-modal">${escapeHtml(tr.controls.close)}</button>
             </div>
+            ${tempStrip}
+            ${buildKpiStrip(false)}
             ${fullPanel}
           </div>
         </div>

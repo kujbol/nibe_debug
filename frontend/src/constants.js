@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.3.4";
+export const CARD_VERSION = "0.3.5";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -47,6 +47,12 @@ export const I18N = {
       delta_t: "Delta-T (Supply-Ret)",
       cost_24h: "24h Est. Cost",
       score: "Health Score",
+    },
+    temps: {
+      home: "Home",
+      dhw: "Hot Water",
+      heating: "Heating Water",
+      target: "Target",
     },
     telemetry: {
       title: "Telemetry & USB LOG.SET",
@@ -148,6 +154,12 @@ export const I18N = {
       delta_t: "Delta-T (Zasil.-Powr.)",
       cost_24h: "Koszt 24h",
       score: "Ocena",
+    },
+    temps: {
+      home: "Dom",
+      dhw: "Ciepła woda",
+      heating: "Woda CO",
+      target: "Cel",
     },
     telemetry: {
       title: "Telemetria i plik USB LOG.SET",

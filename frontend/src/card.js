@@ -162,6 +162,7 @@ export class NibeDebugCard extends HTMLElement {
       ? rawTitle
       : rawTitle.replace(/\s+(Diagnostic Summary|Podsumowanie diagnostyki)$/i, "").trim() || tr.title_default;
     const companions = findCompanionEntities(this._hass, entityId);
+    const isCompact = this._config?.layout === "compact";
 
     const fmtKpi = (val, decimals = 1, unit = "") => {
       if (val === null || val === undefined || Number.isNaN(Number(val))) {
@@ -170,8 +171,32 @@ export class NibeDebugCard extends HTMLElement {
       return `${Number(val).toFixed(decimals)}${unit ? `<span class="kpi-unit">${escapeHtml(unit)}</span>` : ""}`;
     };
 
-    const kpiStrip = `
-      <div class="kpi-grid">
+    const homeTemp = live.room_temp;
+    const dhwTemp = live.bt7_hw_top ?? live.bt6_hw_load;
+    const heatingTemp = live.effective_supply ?? live.bt2_supply ?? live.bt12_condenser_out;
+
+    const tempStrip = `
+      <div class="temp-grid">
+        <div class="temp-tile home">
+          <div class="kpi-label">${escapeHtml(tr.temps.home)}</div>
+          <div class="kpi-val">${fmtKpi(homeTemp, 1, "°C")}</div>
+          ${live.target_room_temp != null ? `<div class="kpi-sub">${escapeHtml(tr.temps.target)} ${fmtNum(live.target_room_temp, 1, "°C")}</div>` : ""}
+        </div>
+        <div class="temp-tile dhw">
+          <div class="kpi-label">${escapeHtml(tr.temps.dhw)}</div>
+          <div class="kpi-val">${fmtKpi(dhwTemp, 1, "°C")}</div>
+          ${live.bt7_hw_top != null && live.bt6_hw_load != null ? `<div class="kpi-sub">BT6 ${fmtNum(live.bt6_hw_load, 1, "°C")}</div>` : ""}
+        </div>
+        <div class="temp-tile heating">
+          <div class="kpi-label">${escapeHtml(tr.temps.heating)}</div>
+          <div class="kpi-val">${fmtKpi(heatingTemp, 1, "°C")}</div>
+          ${live.calc_supply_s1 != null ? `<div class="kpi-sub">S1 ${fmtNum(live.calc_supply_s1, 1, "°C")}</div>` : ""}
+        </div>
+      </div>
+    `;
+
+    const buildKpiStrip = (compact) => `
+      <div class="kpi-grid ${compact ? "compact" : ""}">
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
           <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtKpi(live.cop, 2)}</div>
@@ -199,10 +224,16 @@ export class NibeDebugCard extends HTMLElement {
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
           <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
         </div>
+        ${
+          compact
+            ? ""
+            : `
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
           <div class="kpi-val">${fmtKpi(live.delta_t, 1, "°C")}</div>
         </div>
+        `
+        }
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
@@ -213,14 +244,19 @@ export class NibeDebugCard extends HTMLElement {
             return parts.length ? `<div class="kpi-sub">${escapeHtml(parts.join(" · "))} kWh</div>` : "";
           })()}
         </div>
+        ${
+          compact
+            ? ""
+            : `
         <div class="kpi">
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
           <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}<span class="kpi-unit">%</span></div>
         </div>
+        `
+        }
       </div>
     `;
 
-    const isCompact = this._config?.layout === "compact";
     const fullPanel = renderDiagnosticsPanel({
       attrs,
       companions,
@@ -243,7 +279,8 @@ export class NibeDebugCard extends HTMLElement {
           <span class="badge ${escapeHtml(statusKey)}">${escapeHtml(statusText)}</span>
         </div>
 
-        ${kpiStrip}
+        ${tempStrip}
+        ${buildKpiStrip(isCompact)}
 
         ${
           isCompact
@@ -260,6 +297,8 @@ export class NibeDebugCard extends HTMLElement {
               <div class="title">${escapeHtml(title)}</div>
               <button class="nd-btn" data-action="close-modal">${escapeHtml(tr.controls.close)}</button>
             </div>
+            ${tempStrip}
+            ${buildKpiStrip(false)}
             ${fullPanel}
           </div>
         </div>
