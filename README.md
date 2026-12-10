@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="https://raw.githubusercontent.com/kujbol/nibe_debug/main/images/logo.png" alt="NIBE Smart Debugger Logo" width="200" style="border-radius: 24px; box-shadow: 0 8px 24px rgba(0,0,0,0.4);">
+</p>
+
 <h1 align="center">NIBE Smart Debugger & Optimizer</h1>
 
 <p align="center">
@@ -6,6 +10,7 @@
 
 <p align="center">
   <a href="https://github.com/hacs/default"><img src="https://img.shields.io/badge/HACS-Custom-41BDF5.svg" alt="HACS"></a>
+  <a href="https://github.com/kujbol/nibe_debug/releases"><img src="https://img.shields.io/github/v/release/kujbol/nibe_debug?color=10b981" alt="GitHub Release"></a>
   <a href="https://opensource.org/licenses/MIT"><img src="https://img.shields.io/badge/License-MIT-yellow.svg" alt="License: MIT"></a>
 </p>
 
