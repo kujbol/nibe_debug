@@ -34,6 +34,7 @@ from .analytics import (
     evaluate_cycles_and_decay,
     generate_recommendations,
     integrate_energy_step,
+    is_defrost_active,
     to_dict,
 )
 from .const import (
@@ -75,6 +76,7 @@ from .const import (
     DOMAIN,
     EVENT_PROBLEM,
     HISTORY_MAX_POINTS,
+    NIBE_INFO_ALARM_CODES,
     OPTIMIZER_WRITE_COOLDOWN_SECONDS,
     PROBLEM_HISTORY_MAX_ITEMS,
 )
@@ -1080,7 +1082,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "calibration": calibration,
             "companion_entities": companions,
             "tile_entities": self._resolve_tile_entities(companions),
-            "dhw_boost": self._resolve_dhw_boost(),
+            "dhw_boost": self._resolve_dhw_boost(snap, metrics),
             "optimizer": {
                 **self.settings,
                 "last_action": self._last_optimizer_action,
@@ -1133,8 +1135,12 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         }
         return {k: str(v) for k, v in raw.items() if v}
 
-    def _resolve_dhw_boost(self) -> dict[str, Any]:
-        """Resolve native NIBE Temporary Lux / DHW boost entity (water_heater or comfort select)."""
+    def _resolve_dhw_boost(
+        self,
+        snap: TelemetrySnapshot | None = None,
+        metrics: InstantMetrics | None = None,
+    ) -> dict[str, Any]:
+        """Resolve native NIBE DHW controls, expected range, and blocker diagnostics."""
         wh_eid = self.config_data.get(CONF_WATER_HEATER_ENTITY)
         if not wh_eid:
             registry = er.async_get(self.hass)
@@ -1153,28 +1159,229 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     wh_eid = item.entity_id
                     break
 
+        target_low: float | None = None
+        target_high: float | None = None
+        current_temp: float | None = None
+        wh_state_str = ""
+        wh_supports_boost = False
+
         if wh_eid and (st := self.hass.states.get(wh_eid)) is not None:
             op_list = [str(o).lower() for o in st.attributes.get("operation_list", [])]
-            mode_val = str(st.state)
-            if "high_demand" in op_list or mode_val.lower() in ("heat_pump", "high_demand"):
-                return {
-                    "entity_id": wh_eid,
-                    "kind": "water_heater",
-                    "active": mode_val.lower() == "high_demand",
-                    "mode": mode_val,
-                }
+            wh_state_str = str(st.state)
+            target_low = _parse_float(st.attributes.get("target_temp_low"))
+            target_high = _parse_float(st.attributes.get("target_temp_high"))
+            current_temp = _parse_float(st.attributes.get("current_temperature"))
+            wh_supports_boost = "high_demand" in op_list or wh_state_str.lower() in (
+                "heat_pump",
+                "high_demand",
+            )
 
+        comfort_eid: str | None = None
+        comfort_mode: str = ""
+        comfort_options: list[str] = []
         if self._discovery and (info := self._discovery.by_register.get(47041)) and not info.disabled:
-            st_sel = self.hass.states.get(info.entity_id)
-            mode_str = str(st_sel.state) if st_sel else ""
-            return {
-                "entity_id": info.entity_id,
-                "kind": "select",
-                "active": mode_str.upper() == "LUXURY",
-                "mode": mode_str,
-            }
+            comfort_eid = info.entity_id
+            if (st_sel := self.hass.states.get(comfort_eid)) is not None:
+                comfort_mode = str(st_sel.state)
+                comfort_options = [str(o) for o in st_sel.attributes.get("options", [])]
 
-        return {}
+        bt7_eid: str | None = None
+        bt6_eid: str | None = None
+        if self._discovery:
+            if (i7 := self._discovery.by_register.get(40013)) and not i7.disabled:
+                bt7_eid = i7.entity_id
+            if (i6 := self._discovery.by_register.get(40014)) and not i6.disabled:
+                bt6_eid = i6.entity_id
+
+        boost_entity_id: str | None = None
+        boost_kind: str | None = None
+        boost_active = False
+        boost_mode = ""
+
+        if wh_supports_boost and wh_eid:
+            boost_entity_id = wh_eid
+            boost_kind = "water_heater"
+            boost_active = wh_state_str.lower() == "high_demand"
+            boost_mode = wh_state_str
+        elif comfort_eid:
+            boost_entity_id = comfort_eid
+            boost_kind = "select"
+            boost_active = comfort_mode.upper() == "LUXURY"
+            boost_mode = comfort_mode
+
+        blockers: list[dict[str, Any]] = []
+        if snap is not None:
+            tank_load = snap.bt6_hw_load if snap.bt6_hw_load is not None else snap.bt7_hw_top
+            if target_low is not None and target_high is not None and tank_load is not None:
+                if boost_active:
+                    blockers.append({
+                        "id": "temp_window",
+                        "status": "ok",
+                        "label_en": "Extra heating (Lux)",
+                        "label_pl": "Dodatkowe grzanie (Lux)",
+                        "detail_en": f"Lux boost active ({tank_load:.1f} °C).",
+                        "detail_pl": f"Tryb Lux aktywny ({tank_load:.1f} °C).",
+                    })
+                elif tank_load >= target_high:
+                    blockers.append({
+                        "id": "temp_window",
+                        "status": "warning",
+                        "label_en": "Target range hysteresis",
+                        "label_pl": "Histereza zakresu CWU",
+                        "detail_en": f"Tank {tank_load:.1f} °C >= stop {target_high:.1f} °C — normal DHW won't start; use Lux to force.",
+                        "detail_pl": f"Zasobnik {tank_load:.1f} °C >= stop {target_high:.1f} °C — zwykłe grzanie nie ruszy, użyj Lux.",
+                    })
+                elif tank_load <= target_low:
+                    blockers.append({
+                        "id": "temp_window",
+                        "status": "ok",
+                        "label_en": "Target range hysteresis",
+                        "label_pl": "Histereza zakresu CWU",
+                        "detail_en": f"Tank {tank_load:.1f} °C <= start {target_low:.1f} °C — ready to heat.",
+                        "detail_pl": f"Zasobnik {tank_load:.1f} °C <= start {target_low:.1f} °C — gotowe do grzania.",
+                    })
+                else:
+                    blockers.append({
+                        "id": "temp_window",
+                        "status": "ok",
+                        "label_en": "Target range hysteresis",
+                        "label_pl": "Histereza zakresu CWU",
+                        "detail_en": f"Tank {tank_load:.1f} °C inside {target_low:.1f}–{target_high:.1f} °C range.",
+                        "detail_pl": f"Zasobnik {tank_load:.1f} °C w zakresie {target_low:.1f}–{target_high:.1f} °C.",
+                    })
+
+            if is_defrost_active(snap.defrosting) or (metrics and metrics.mode == "defrost"):
+                blockers.append({
+                    "id": "prio_defrost",
+                    "status": "blocked",
+                    "label_en": "Defrost / Priority",
+                    "label_pl": "Odszranianie / Priorytet",
+                    "detail_en": "Defrost in progress (reg 44703) — DHW paused until finished.",
+                    "detail_pl": "Trwa odszranianie (reg 44703) — CWU wstrzymane do końca cyklu.",
+                })
+            elif metrics and metrics.mode == "dhw":
+                blockers.append({
+                    "id": "prio_defrost",
+                    "status": "ok",
+                    "label_en": "Defrost / Priority",
+                    "label_pl": "Odszranianie / Priorytet",
+                    "detail_en": "Actively heating Hot Water right now.",
+                    "detail_pl": "Pompa aktywnie grzeje teraz CWU.",
+                })
+            else:
+                prio_txt = snap.prio or "Standby"
+                blockers.append({
+                    "id": "prio_defrost",
+                    "status": "ok",
+                    "label_en": "Defrost / Priority",
+                    "label_pl": "Odszranianie / Priorytet",
+                    "detail_en": f"No defrost blocking (Prio: {prio_txt}).",
+                    "detail_pl": f"Brak blokady odszraniania (Prio: {prio_txt}).",
+                })
+
+            indoor_alarm = snap.alarm if (snap.alarm and snap.alarm not in NIBE_INFO_ALARM_CODES) else 0
+            outdoor_alarm = snap.eb101_alarm or 0
+            if indoor_alarm > 0 or outdoor_alarm > 0:
+                code = indoor_alarm or outdoor_alarm
+                blockers.append({
+                    "id": "alarms",
+                    "status": "blocked",
+                    "label_en": "NIBE Hardware Alarms",
+                    "label_pl": "Alarmy sprzętowe NIBE",
+                    "detail_en": f"Active NIBE alarm {code} may block DHW heating.",
+                    "detail_pl": f"Aktywny alarm NIBE {code} może blokować grzanie CWU.",
+                })
+            else:
+                blockers.append({
+                    "id": "alarms",
+                    "status": "ok",
+                    "label_en": "NIBE Hardware Alarms",
+                    "label_pl": "Alarmy sprzętowe NIBE",
+                    "detail_en": "No active NIBE alarms.",
+                    "detail_pl": "Brak aktywnych alarmów NIBE.",
+                })
+
+            if snap.max_int_add_power is not None:
+                if snap.max_int_add_power <= 0.05:
+                    blockers.append({
+                        "id": "immersion_limit",
+                        "status": "warning",
+                        "label_en": "Immersion Heater Limit (47212)",
+                        "label_pl": "Limit grzałki elektrycznej (47212)",
+                        "detail_en": "Set to 0 kW — compressor only (~53–55 °C max without immersion).",
+                        "detail_pl": "Ustawiono 0 kW — tylko sprężarka (maks. ~53–55 °C bez grzałki).",
+                    })
+                else:
+                    blockers.append({
+                        "id": "immersion_limit",
+                        "status": "ok",
+                        "label_en": "Immersion Heater Limit (47212)",
+                        "label_pl": "Limit grzałki elektrycznej (47212)",
+                        "detail_en": f"Backup heater allowed up to {snap.max_int_add_power:.1f} kW.",
+                        "detail_pl": f"Grzałka pomocnicza dozwolona do {snap.max_int_add_power:.1f} kW.",
+                    })
+
+            if not self.settings.get("smart_optimizer"):
+                blockers.append({
+                    "id": "optimizer_rule",
+                    "status": "ok",
+                    "label_en": "NIBE Debug Optimizer Rules",
+                    "label_pl": "Reguły Optymalizatora NIBE Debug",
+                    "detail_en": "Smart Optimizer OFF — no integration rules blocking DHW.",
+                    "detail_pl": "Optymalizator WYŁ. — żadna reguła nie blokuje CWU.",
+                })
+            elif self.settings.get("g12w_thermal_shift") and metrics and not metrics.is_cheap_tariff:
+                blockers.append({
+                    "id": "optimizer_rule",
+                    "status": "blocked",
+                    "label_en": "NIBE Debug Optimizer Rules",
+                    "label_pl": "Reguły Optymalizatora NIBE Debug",
+                    "detail_en": "G12w Peak window active — Optimizer shifts DHW comfort to ECONOMY.",
+                    "detail_pl": "Trwa szczyt G12w — Optymalizator ustawia CWU na ECONOMY.",
+                })
+            elif (
+                self.settings.get("immersion_guard")
+                and snap.bt1_outdoor is not None
+                and snap.bt1_outdoor > float(self.settings.get("bivalence_temp", -7.0))
+            ):
+                blockers.append({
+                    "id": "optimizer_rule",
+                    "status": "warning",
+                    "label_en": "NIBE Debug Optimizer Rules",
+                    "label_pl": "Reguły Optymalizatora NIBE Debug",
+                    "detail_en": "Immersion Guard active — holds 47212 at 0 kW above bivalence.",
+                    "detail_pl": "Strażnik Grzałki aktywny — trzyma 47212 = 0 kW powyżej biwalencji.",
+                })
+            else:
+                blockers.append({
+                    "id": "optimizer_rule",
+                    "status": "ok",
+                    "label_en": "NIBE Debug Optimizer Rules",
+                    "label_pl": "Reguły Optymalizatora NIBE Debug",
+                    "detail_en": "Smart Optimizer ON (G12w Off-Peak — DHW allowed).",
+                    "detail_pl": "Optymalizator WŁ. (tania taryfa G12w — CWU dozwolone).",
+                })
+
+        if not boost_entity_id and not wh_eid and not blockers:
+            return {}
+
+        return {
+            "entity_id": boost_entity_id,
+            "kind": boost_kind,
+            "active": boost_active,
+            "mode": boost_mode,
+            "water_heater_entity_id": wh_eid,
+            "water_heater_state": wh_state_str,
+            "current_temperature": current_temp,
+            "target_temp_low": target_low,
+            "target_temp_high": target_high,
+            "comfort_select_entity_id": comfort_eid,
+            "comfort_mode": comfort_mode,
+            "comfort_options": comfort_options,
+            "bt7_entity_id": bt7_eid,
+            "bt6_entity_id": bt6_eid,
+            "blockers": blockers,
+        }
 
     def _sync_selected_baseline(self) -> None:
         """Ensure baseline_snapshot stays synced with selected_baseline_id."""

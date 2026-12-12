@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.4.1";
+var CARD_VERSION = "0.5.0";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -91,6 +91,20 @@ var I18N = {
       close: "Close",
       dhw_boost: "Hot Water Boost (Lux)",
       dhw_boost_active: "Lux Boost Active (Stop)"
+    },
+    dhw_panel: {
+      title: "Hot Water Tank (DHW)",
+      current_top: "Current Top (BT7)",
+      expected_range: "Expected Range",
+      comfort_mode: "Comfort Mode (Reg 47041)",
+      blockers_title: "Heating Readiness & Blocking Rules",
+      no_blockers_data: "Waiting for telemetry to check DHW rules.",
+      chart_title: "Tank Temperature History (24h)",
+      target_band: "Target Range",
+      ha_history: "Full HA History Graphs",
+      status_lux: "LUX Active",
+      status_heating: "Heating DHW",
+      status_standby: "Standby"
     },
     validation: {
       title: "Measurement Validation & Before/After",
@@ -212,6 +226,20 @@ var I18N = {
       close: "Zamknij",
       dhw_boost: "Szybkie grzanie CWU (Lux)",
       dhw_boost_active: "Grzanie CWU Lux (Wy\u0142\u0105cz)"
+    },
+    dhw_panel: {
+      title: "Zasobnik Ciep\u0142ej Wody (CWU)",
+      current_top: "Aktualna temp. g\xF3ra (BT7)",
+      expected_range: "Oczekiwany zakres",
+      comfort_mode: "Tryb komfortu (Reg 47041)",
+      blockers_title: "Gotowo\u015B\u0107 grzania i sprawdzenie blokad",
+      no_blockers_data: "Oczekiwanie na telemetri\u0119 do sprawdzenia regu\u0142 CWU.",
+      chart_title: "Wykres temperatury zasobnika (24h)",
+      target_band: "Zakres docelowy",
+      ha_history: "Pe\u0142na historia w Home Assistant",
+      status_lux: "LUX Aktywny",
+      status_heating: "Grzanie CWU",
+      status_standby: "Czuwanie"
     },
     validation: {
       title: "Walidacja pomiaru i por\xF3wnanie Przed / Po",
@@ -501,6 +529,190 @@ function renderDiagnosticChart(history, tab, tr) {
         <span><span class="dot" style="background:#06b6d4"></span>Calc S1</span>
         <span><span class="dot" style="background:#f59e0b"></span>BT7 HW Top</span>
         <span><span class="dot" style="background:#94a3b8"></span>BT1 Outdoor</span>
+      </div>
+    </div>
+  `;
+}
+function renderDhwTankChart(history, targetLow, targetHigh, tr) {
+  const width = 640;
+  const height = 175;
+  const pad = 18;
+  const pts = Array.isArray(history) ? history : [];
+  if (!pts.length) {
+    return `<div class="chart-box"><div style="padding:20px;text-align:center;font-size:12px;color:var(--nd-muted)">${escapeHtml(tr.status.warming_up)}</div></div>`;
+  }
+  const allT = [];
+  pts.forEach((p) => {
+    [p.bt7, p.bt6].forEach((v) => {
+      if (v !== null && v !== void 0) allT.push(Number(v));
+    });
+  });
+  if (targetLow != null) allT.push(Number(targetLow));
+  if (targetHigh != null) allT.push(Number(targetHigh));
+  const minT = Math.min(30, ...allT.length ? allT : [35]) - 2;
+  const maxT = Math.max(60, ...allT.length ? allT : [55]) + 2;
+  const span = Math.max(1e-3, maxT - minT);
+  const usableH = height - pad * 2;
+  const usableW = width - pad * 2;
+  const toY = (val) => pad + usableH - (Number(val) - minT) / span * usableH;
+  const cheapBg = renderCheapShading(pts, width, height, pad);
+  const timeTicks = renderTimeTicks(pts, width, height, pad);
+  const bt7Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt7);
+  const bt6Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt6);
+  let targetBand = "";
+  if (targetLow != null && targetHigh != null) {
+    const yHigh = toY(targetHigh);
+    const yLow = toY(targetLow);
+    const bandTop = Math.min(yHigh, yLow);
+    const bandH = Math.max(2, Math.abs(yLow - yHigh));
+    targetBand = `
+      <rect x="${pad}" y="${bandTop.toFixed(1)}" width="${usableW}" height="${bandH.toFixed(1)}" fill="rgba(16, 185, 129, 0.14)" />
+      <line x1="${pad}" y1="${yHigh.toFixed(1)}" x2="${width - pad}" y2="${yHigh.toFixed(1)}" stroke="rgba(16, 185, 129, 0.55)" stroke-dasharray="4 3" stroke-width="1" />
+      <line x1="${pad}" y1="${yLow.toFixed(1)}" x2="${width - pad}" y2="${yLow.toFixed(1)}" stroke="rgba(16, 185, 129, 0.55)" stroke-dasharray="4 3" stroke-width="1" />
+      <text x="${width - pad - 4}" y="${(yHigh - 3).toFixed(1)}" font-size="9" fill="#10b981" text-anchor="end">${fmtNum(targetHigh, 1)} \xB0C</text>
+      <text x="${width - pad - 4}" y="${(yLow + 10).toFixed(1)}" font-size="9" fill="#10b981" text-anchor="end">${fmtNum(targetLow, 1)} \xB0C</text>
+    `;
+  }
+  return `
+    <div class="chart-box" style="margin-bottom:10px;">
+      <svg viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="none">
+        ${cheapBg}
+        ${targetBand}
+        <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="rgba(148,163,184,0.25)"/>
+        ${bt7Line ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2.2" points="${bt7Line}"/>` : ""}
+        ${bt6Line ? `<polyline fill="none" stroke="#f97316" stroke-width="1.6" stroke-dasharray="4 2" points="${bt6Line}"/>` : ""}
+        ${timeTicks}
+      </svg>
+      <div class="chart-legend">
+        <span><span class="dot" style="background:#f59e0b"></span>BT7 HW Top</span>
+        <span><span class="dot" style="background:#f97316"></span>BT6 HW Load</span>
+        ${targetLow != null && targetHigh != null ? `<span><span class="dot" style="background:rgba(16,185,129,0.55)"></span>${escapeHtml(tr.dhw_panel?.target_band || "Target Band")}</span>` : ""}
+        <span><span class="dot" style="background:rgba(16,185,129,0.25)"></span>G12w Off-Peak</span>
+      </div>
+    </div>
+  `;
+}
+
+// frontend/src/dhw-panel.js
+function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
+  const dp = tr.dhw_panel;
+  const live = attrs.live || {};
+  const dhw = attrs.dhw_boost || {};
+  const tiles = attrs.tile_entities || {};
+  const whEid = dhw.water_heater_entity_id || (dhw.kind === "water_heater" ? dhw.entity_id : null);
+  const whState = whEid ? hass?.states?.[whEid] : null;
+  const whAttrs = whState?.attributes || {};
+  const comfortEid = dhw.comfort_select_entity_id || (dhw.kind === "select" ? dhw.entity_id : null);
+  const comfortState = comfortEid ? hass?.states?.[comfortEid] : null;
+  const comfortMode = comfortState?.state ?? dhw.comfort_mode ?? "";
+  const comfortOptions = Array.isArray(comfortState?.attributes?.options) ? comfortState.attributes.options : Array.isArray(dhw.comfort_options) ? dhw.comfort_options : [];
+  const targetLow = whAttrs.target_temp_low ?? dhw.target_temp_low ?? null;
+  const targetHigh = whAttrs.target_temp_high ?? dhw.target_temp_high ?? null;
+  const bt7Temp = live.bt7_hw_top ?? whAttrs.current_temperature ?? dhw.current_temperature ?? null;
+  const bt6Temp = live.bt6_hw_load ?? null;
+  const activeTemp = bt6Temp ?? bt7Temp;
+  const isLuxActive = dhw.kind === "water_heater" ? String(whState?.state || dhw.mode || "").toLowerCase() === "high_demand" : dhw.kind === "select" ? String(comfortMode).toUpperCase() === "LUXURY" : Boolean(dhw.active);
+  const isHeatingDhw = live.mode === "dhw";
+  const statusBadgeClass = isLuxActive || isHeatingDhw ? "attention" : "optimal";
+  const statusBadgeLabel = isLuxActive ? dp.status_lux : isHeatingDhw ? dp.status_heating : dp.status_standby;
+  const scaleMin = 25;
+  const scaleSpan = 40;
+  const toPct = (v) => Math.max(0, Math.min(100, (Number(v) - scaleMin) / scaleSpan * 100));
+  const rangeBarHtml = targetLow != null && targetHigh != null ? (() => {
+    const leftPct = toPct(Math.min(targetLow, targetHigh));
+    const rightPct = toPct(Math.max(targetLow, targetHigh));
+    const markerHtml = activeTemp != null ? `<div class="dhw-range-marker" style="left:${toPct(activeTemp).toFixed(1)}%"></div>` : "";
+    return `
+            <div class="dhw-range-wrap">
+              <div class="dhw-range-bar">
+                <div class="dhw-range-band" style="left:${leftPct.toFixed(1)}%;width:${Math.max(3, rightPct - leftPct).toFixed(1)}%"></div>
+                ${markerHtml}
+              </div>
+              <div class="dhw-range-labels">
+                <span>${scaleMin}\xB0C</span>
+                <span>${escapeHtml(dp.expected_range)}: <strong>${fmtNum(targetLow, 1)} \u2013 ${fmtNum(targetHigh, 1)} \xB0C</strong></span>
+                <span>65\xB0C</span>
+              </div>
+            </div>
+          `;
+  })() : "";
+  const blockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
+  const blockersHtml = blockers.length ? blockers.map((b) => {
+    const label = lang === "pl" ? b.label_pl || b.label_en : b.label_en;
+    const detail = lang === "pl" ? b.detail_pl || b.detail_en : b.detail_en;
+    const st = b.status === "blocked" ? "blocked" : b.status === "warning" ? "warning" : "ok";
+    return `
+            <div class="blocker-row">
+              <span class="blocker-dot ${st}"></span>
+              <div class="blocker-text">
+                <div class="blocker-title">${escapeHtml(label)}</div>
+                <div class="blocker-detail">${escapeHtml(detail)}</div>
+              </div>
+            </div>
+          `;
+  }).join("") : `<div class="blocker-detail">${escapeHtml(dp.no_blockers_data)}</div>`;
+  const boostBtnHtml = dhw.entity_id ? `<button class="nd-btn lux full-width ${isLuxActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhw.entity_id)}" data-kind="${escapeHtml(dhw.kind || "water_heater")}" data-active="${isLuxActive ? "true" : "false"}">${escapeHtml(isLuxActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>` : "";
+  const comfortPillsHtml = comfortEid && comfortOptions.length ? `
+        <div style="margin-top:10px;">
+          <div class="kpi-label" style="margin-bottom:6px;">${escapeHtml(dp.comfort_mode)}</div>
+          <div class="dhw-pills">
+            ${comfortOptions.map((opt) => {
+    const isCur = String(opt).toUpperCase() === String(comfortMode).toUpperCase();
+    return `<button class="dhw-pill ${isCur ? "active" : ""}" data-action="dhw-comfort" data-entity="${escapeHtml(comfortEid)}" data-option="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`;
+  }).join("")}
+          </div>
+        </div>
+      ` : "";
+  const historyButtons = [
+    dhw.bt7_entity_id || tiles.dhw ? { eid: dhw.bt7_entity_id || tiles.dhw, label: "BT7 HW Top" } : null,
+    dhw.bt6_entity_id ? { eid: dhw.bt6_entity_id, label: "BT6 HW Load" } : null,
+    whEid ? { eid: whEid, label: "Water Heater" } : null
+  ].filter((b, i, arr) => b && b.eid && arr.findIndex((x) => x.eid === b.eid) === i).map((b) => `<button class="nd-btn" data-more-info="${escapeHtml(b.eid)}">${escapeHtml(b.label)}</button>`).join("");
+  return `
+    <div class="modal-backdrop" data-action="close-dhw-modal">
+      <div class="modal-card dhw-modal" onclick="event.stopPropagation()">
+        <div class="header">
+          <div class="title-wrap">
+            <div class="title">${escapeHtml(dp.title)}</div>
+          </div>
+          <div class="btn-row" style="align-items:center;">
+            <span class="badge ${statusBadgeClass}">${escapeHtml(statusBadgeLabel)}</span>
+            <button class="nd-btn" data-action="close-dhw-modal">${escapeHtml(tr.controls.close)}</button>
+          </div>
+        </div>
+
+        <div class="chart-box dhw-hero">
+          <div class="dhw-hero-top">
+            <div>
+              <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
+              <div class="kpi-val" style="font-size:28px;">${fmtNum(bt7Temp, 1)}<span class="kpi-unit">\xB0C</span></div>
+              ${bt6Temp != null ? `<div class="kpi-sub">BT6 Load: ${fmtNum(bt6Temp, 1, "\xB0C")}</div>` : ""}
+            </div>
+            <div style="text-align:right;">
+              <div class="kpi-label">${escapeHtml(dp.expected_range)}</div>
+              <div class="kpi-val" style="font-size:20px;justify-content:flex-end;">
+                ${targetLow != null && targetHigh != null ? `${fmtNum(targetLow, 1)} \u2013 ${fmtNum(targetHigh, 1)}<span class="kpi-unit">\xB0C</span>` : "\u2014"}
+              </div>
+              <div class="kpi-sub">${escapeHtml(tr.modes[live.mode] || live.mode || "\u2014")}</div>
+            </div>
+          </div>
+          ${rangeBarHtml}
+          <div style="margin-top:12px;">${boostBtnHtml}</div>
+          ${comfortPillsHtml}
+        </div>
+
+        <div class="section-title">${escapeHtml(dp.blockers_title)}</div>
+        <div class="chart-box blocker-list">
+          ${blockersHtml}
+        </div>
+
+        <div class="section-title">${escapeHtml(dp.chart_title)}</div>
+        ${renderDhwTankChart(attrs.history_24h, targetLow, targetHigh, tr)}
+
+        ${historyButtons ? `
+          <div class="section-title">${escapeHtml(dp.ha_history)}</div>
+          <div class="btn-row">${historyButtons}</div>
+        ` : ""}
       </div>
     </div>
   `;
@@ -1162,6 +1374,111 @@ var CARD_STYLES = `
     overflow-y: auto;
     padding: 18px;
   }
+  .dhw-modal {
+    max-width: 620px;
+  }
+  .dhw-hero-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .dhw-range-wrap {
+    margin-top: 10px;
+  }
+  .dhw-range-bar {
+    position: relative;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.2);
+    overflow: visible;
+  }
+  .dhw-range-band {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.45);
+  }
+  .dhw-range-marker {
+    position: absolute;
+    top: -4px;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    border-radius: 50%;
+    background: #fbbf24;
+    border: 2px solid #0f172a;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);
+  }
+  .dhw-range-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--nd-muted);
+    margin-top: 5px;
+  }
+  .dhw-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .dhw-pill {
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid var(--nd-border);
+    background: transparent;
+    color: var(--nd-muted);
+    cursor: pointer;
+  }
+  .dhw-pill.active {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(245, 158, 11, 0.65);
+    color: #fbbf24;
+  }
+  .blocker-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .blocker-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .blocker-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-top: 4px;
+    flex-shrink: 0;
+  }
+  .blocker-dot.ok { background: var(--nd-accent); }
+  .blocker-dot.warning { background: var(--nd-amber); }
+  .blocker-dot.blocked { background: var(--nd-red); }
+  .blocker-title {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .blocker-detail {
+    font-size: 11px;
+    color: var(--nd-muted);
+    line-height: 1.35;
+  }
+  .lux-chip {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(245, 158, 11, 0.22);
+    color: #fbbf24;
+    vertical-align: middle;
+  }
 `;
 
 // frontend/src/card.js
@@ -1172,6 +1489,7 @@ var NibeDebugCard = class extends HTMLElement {
     this._config = { layout: "expanded" };
     this._activeTab = "temps";
     this._modalOpen = false;
+    this._dhwModalOpen = false;
     this._lastRenderSig = null;
   }
   static getConfigElement() {
@@ -1195,8 +1513,11 @@ var NibeDebugCard = class extends HTMLElement {
     if (!hass) return "no-hass";
     const entityId = this._resolveEntityId();
     const stateObj = entityId ? hass.states?.[entityId] : null;
-    const dhwBoostEid = stateObj?.attributes?.dhw_boost?.entity_id;
+    const dhwBoost = stateObj?.attributes?.dhw_boost || {};
+    const dhwBoostEid = dhwBoost.entity_id;
     const dhwBoostState = dhwBoostEid ? hass.states?.[dhwBoostEid] : null;
+    const comfortEid = dhwBoost.comfort_select_entity_id;
+    const comfortState = comfortEid ? hass.states?.[comfortEid] : null;
     const companions = findCompanionEntities(hass, entityId);
     const compParts = Object.keys(companions).sort().map((k) => {
       const c = companions[k];
@@ -1207,6 +1528,7 @@ var NibeDebugCard = class extends HTMLElement {
       this._config?.layout || "expanded",
       this._activeTab,
       this._modalOpen ? "1" : "0",
+      this._dhwModalOpen ? "1" : "0",
       entityId || "",
       stateObj?.state || "",
       stateObj?.last_updated || "",
@@ -1214,6 +1536,7 @@ var NibeDebugCard = class extends HTMLElement {
       stateObj?.attributes?.selected_baseline_id || "",
       Array.isArray(stateObj?.attributes?.saved_baselines) ? stateObj.attributes.saved_baselines.length : 0,
       dhwBoostEid ? `${dhwBoostEid}:${dhwBoostState?.state || ""}:${dhwBoostState?.last_updated || ""}` : "",
+      comfortEid ? `${comfortEid}:${comfortState?.state || ""}:${comfortState?.last_updated || ""}` : "",
       compParts
     ].join("::");
   }
@@ -1295,6 +1618,12 @@ var NibeDebugCard = class extends HTMLElement {
         } else if (action === "close-modal") {
           this._modalOpen = false;
           this.render();
+        } else if (action === "open-dhw-modal") {
+          this._dhwModalOpen = true;
+          this.render();
+        } else if (action === "close-dhw-modal") {
+          this._dhwModalOpen = false;
+          this.render();
         } else if (action === "dhw-boost") {
           const eid = el.getAttribute("data-entity");
           const kind = el.getAttribute("data-kind");
@@ -1311,6 +1640,15 @@ var NibeDebugCard = class extends HTMLElement {
                 option: isActive ? "NORMAL" : "LUXURY"
               });
             }
+          }
+        } else if (action === "dhw-comfort") {
+          const eid = el.getAttribute("data-entity");
+          const option = el.getAttribute("data-option");
+          if (eid && option && this._hass) {
+            this._hass.callService("select", "select_option", {
+              entity_id: eid,
+              option
+            });
           }
         }
       });
@@ -1398,6 +1736,15 @@ var NibeDebugCard = class extends HTMLElement {
     const dhwTemp = live.bt7_hw_top ?? live.bt6_hw_load;
     const heatingTemp = live.effective_supply ?? live.bt2_supply ?? live.bt12_condenser_out;
     const tiles = attrs.tile_entities || {};
+    const dhwBoost = attrs.dhw_boost || {};
+    const dhwWhEid = dhwBoost.water_heater_entity_id || (dhwBoost.kind === "water_heater" ? dhwBoost.entity_id : null);
+    const dhwWhState = dhwWhEid ? this._hass?.states?.[dhwWhEid] : null;
+    const dhwComfortEid = dhwBoost.comfort_select_entity_id || (dhwBoost.kind === "select" ? dhwBoost.entity_id : null);
+    const dhwComfortState = dhwComfortEid ? this._hass?.states?.[dhwComfortEid] : null;
+    const dhwBoostActive = dhwBoost.kind === "water_heater" ? String(dhwWhState?.state || dhwBoost.mode || "").toLowerCase() === "high_demand" : dhwBoost.kind === "select" ? String(dhwComfortState?.state || dhwBoost.mode || "").toUpperCase() === "LUXURY" : Boolean(dhwBoost.active);
+    const dhwTargetLow = dhwWhState?.attributes?.target_temp_low ?? dhwBoost.target_temp_low;
+    const dhwTargetHigh = dhwWhState?.attributes?.target_temp_high ?? dhwBoost.target_temp_high;
+    const dhwSub = dhwTargetLow != null && dhwTargetHigh != null ? `${fmtNum(dhwTargetLow, 0)}\u2013${fmtNum(dhwTargetHigh, 0)} \xB0C${live.bt6_hw_load != null ? ` \xB7 BT6 ${fmtNum(live.bt6_hw_load, 1)}\xB0` : ""}` : live.bt7_hw_top != null && live.bt6_hw_load != null ? `BT6 ${fmtNum(live.bt6_hw_load, 1, "\xB0C")}` : "";
     const tileAttrs = (baseClass, key) => {
       const eid = tiles[key];
       return eid ? `class="${baseClass} clickable" data-more-info="${escapeHtml(eid)}"` : `class="${baseClass}"`;
@@ -1409,10 +1756,10 @@ var NibeDebugCard = class extends HTMLElement {
           <div class="kpi-val">${fmtKpi(homeTemp, 1, "\xB0C")}</div>
           ${live.target_room_temp != null ? `<div class="kpi-sub">${escapeHtml(tr.temps.target)} ${fmtNum(live.target_room_temp, 1, "\xB0C")}</div>` : ""}
         </div>
-        <div ${tileAttrs("temp-tile dhw", "dhw")}>
-          <div class="kpi-label">${escapeHtml(tr.temps.dhw)}</div>
+        <div class="temp-tile dhw clickable" data-action="open-dhw-modal">
+          <div class="kpi-label">${escapeHtml(tr.temps.dhw)}${dhwBoostActive ? `<span class="lux-chip">LUX</span>` : ""}</div>
           <div class="kpi-val">${fmtKpi(dhwTemp, 1, "\xB0C")}</div>
-          ${live.bt7_hw_top != null && live.bt6_hw_load != null ? `<div class="kpi-sub">BT6 ${fmtNum(live.bt6_hw_load, 1, "\xB0C")}</div>` : ""}
+          ${dhwSub ? `<div class="kpi-sub">${escapeHtml(dhwSub)}</div>` : ""}
         </div>
         <div ${tileAttrs("temp-tile heating", "heating")}>
           <div class="kpi-label">${escapeHtml(tr.temps.heating)}</div>
@@ -1470,10 +1817,6 @@ var NibeDebugCard = class extends HTMLElement {
         `}
       </div>
     `;
-    const dhwBoost = attrs.dhw_boost || {};
-    const dhwBoostLiveState = dhwBoost.entity_id ? this._hass?.states?.[dhwBoost.entity_id] : null;
-    const dhwBoostActive = dhwBoost.kind === "water_heater" ? String(dhwBoostLiveState?.state || dhwBoost.mode || "").toLowerCase() === "high_demand" : dhwBoost.kind === "select" ? String(dhwBoostLiveState?.state || dhwBoost.mode || "").toUpperCase() === "LUXURY" : Boolean(dhwBoost.active);
-    const boostButtonHtml = dhwBoost.entity_id ? `<button class="nd-btn lux ${dhwBoostActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhwBoost.entity_id)}" data-kind="${escapeHtml(dhwBoost.kind || "water_heater")}" data-active="${dhwBoostActive ? "true" : "false"}">${escapeHtml(dhwBoostActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>` : "";
     const fullPanel = renderDiagnosticsPanel({
       attrs,
       companions,
@@ -1498,7 +1841,7 @@ var NibeDebugCard = class extends HTMLElement {
         ${tempStrip}
         ${buildKpiStrip(isCompact)}
 
-        ${isCompact ? `<div class="compact-actions">${boostButtonHtml}<button class="nd-btn primary ${boostButtonHtml ? "" : "full-width"}" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button></div>` : `${boostButtonHtml ? `<div class="compact-actions" style="margin-bottom:12px;">${boostButtonHtml}</div>` : ""}${fullPanel}`}
+        ${isCompact ? `<button class="nd-btn primary full-width" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>` : fullPanel}
       </ha-card>
       ${isCompact && this._modalOpen ? `
         <div class="modal-backdrop" data-action="close-modal">
@@ -1513,6 +1856,7 @@ var NibeDebugCard = class extends HTMLElement {
           </div>
         </div>
       ` : ""}
+      ${this._dhwModalOpen ? renderDhwMicroDashboard({ attrs, hass: this._hass, lang, tr }) : ""}
     `;
     this._bindEvents(attrs);
     const modalEl = this.shadowRoot.querySelector?.(".modal-card");

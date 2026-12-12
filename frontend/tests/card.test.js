@@ -248,23 +248,37 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.strictEqual(modalEl.scrollTop, 320);
   });
 
-  it("renders DHW Lux Boost button and toggles water_heater operation_mode on click", () => {
+  it("opens DHW micro-dashboard from Hot Water tile with expected range, blockers, chart, and boost controls", () => {
     const serviceCalls = [];
-    const handlers = [];
+    const handlers = {};
     const card = new NibeDebugCard();
     card.shadowRoot.querySelectorAll = (sel) => {
       if (sel === "[data-action]") {
-        const fakeBtn = {
+        const fakeBoostBtn = {
           attrs: {
             "data-action": "dhw-boost",
             "data-entity": "water_heater.kotlownia_vvm320_hot_water",
             "data-kind": "water_heater",
             "data-active": "false",
           },
-          getAttribute: (k) => fakeBtn.attrs[k] ?? null,
-          addEventListener: (_ev, fn) => handlers.push({ el: fakeBtn, fn }),
+          getAttribute: (k) => fakeBoostBtn.attrs[k] ?? null,
+          addEventListener: (_ev, fn) => {
+            handlers.boost = fn;
+            handlers.boostEl = fakeBoostBtn;
+          },
         };
-        return [fakeBtn];
+        const fakeComfortBtn = {
+          attrs: {
+            "data-action": "dhw-comfort",
+            "data-entity": "select.hot_water_comfort_mode_47041",
+            "data-option": "LUXURY",
+          },
+          getAttribute: (k) => fakeComfortBtn.attrs[k] ?? null,
+          addEventListener: (_ev, fn) => {
+            handlers.comfort = fn;
+          },
+        };
+        return [fakeBoostBtn, fakeComfortBtn];
       }
       return [];
     };
@@ -278,38 +292,86 @@ describe("Frontend Card - NibeDebugCard", () => {
           entity_id: "water_heater.kotlownia_vvm320_hot_water",
           state: "heat_pump",
           last_updated: "2026-12-12T20:45:00Z",
-          attributes: { operation_list: ["high_demand", "heat_pump"] },
+          attributes: {
+            operation_list: ["high_demand", "heat_pump"],
+            target_temp_low: 39.0,
+            target_temp_high: 43.0,
+            current_temperature: 43.7,
+          },
+        },
+        "select.hot_water_comfort_mode_47041": {
+          entity_id: "select.hot_water_comfort_mode_47041",
+          state: "NORMAL",
+          last_updated: "2026-12-12T20:45:00Z",
+          attributes: { options: ["ECONOMY", "NORMAL", "LUXURY", "SMART CONTROL"] },
         },
         "sensor.nibe_diagnostic_summary": {
           entity_id: "sensor.nibe_diagnostic_summary",
           state: "optimal",
           attributes: {
-            live: { mode: "idle" },
+            live: { mode: "idle", bt7_hw_top: 43.7, bt6_hw_load: 43.5 },
             energy_24h: {},
+            history_24h: [
+              { ts: 1765560000, bt7: 41.2, bt6: 40.8, cheap: true },
+              { ts: 1765563600, bt7: 43.7, bt6: 43.5, cheap: false },
+            ],
             dhw_boost: {
               entity_id: "water_heater.kotlownia_vvm320_hot_water",
               kind: "water_heater",
               active: false,
               mode: "heat_pump",
+              water_heater_entity_id: "water_heater.kotlownia_vvm320_hot_water",
+              target_temp_low: 39.0,
+              target_temp_high: 43.0,
+              comfort_select_entity_id: "select.hot_water_comfort_mode_47041",
+              comfort_mode: "NORMAL",
+              comfort_options: ["ECONOMY", "NORMAL", "LUXURY", "SMART CONTROL"],
+              bt7_entity_id: "sensor.bt7_hw_top_40013",
+              bt6_entity_id: "sensor.bt6_hw_load_40014",
+              blockers: [
+                {
+                  id: "immersion_limit",
+                  status: "warning",
+                  label_pl: "Limit grzałki elektrycznej (47212)",
+                  detail_pl: "Ustawiono 0 kW — tylko sprężarka",
+                },
+              ],
             },
           },
         },
       },
     };
 
-    const html = card.shadowRoot.innerHTML;
-    assert.ok(html.includes("Szybkie grzanie CWU (Lux)"));
-    assert.ok(!html.includes('class="nd-btn primary full-width"'));
+    // Standalone footer LUX button removed; Hot Water tile opens DHW micro-dashboard
+    const compactHtml = card.shadowRoot.innerHTML;
+    assert.ok(compactHtml.includes('class="nd-btn primary full-width"'));
+    assert.ok(!compactHtml.includes("Szybkie grzanie CWU (Lux)"));
+    assert.ok(compactHtml.includes('data-action="open-dhw-modal"'));
+    assert.ok(compactHtml.includes("39–43 °C"));
 
-    handlers[0].fn({ stopPropagation: () => {} });
+    // Open DHW micro-dashboard modal
+    card._dhwModalOpen = true;
+    card.render();
+    const modalHtml = card.shadowRoot.innerHTML;
+    assert.ok(modalHtml.includes("Zasobnik Ciepłej Wody (CWU)"));
+    assert.ok(modalHtml.includes("39.0 – 43.0"));
+    assert.ok(modalHtml.includes("Szybkie grzanie CWU (Lux)"));
+    assert.ok(modalHtml.includes("Limit grzałki elektrycznej (47212)"));
+    assert.ok(modalHtml.includes("dhw-range-band"));
+    assert.ok(modalHtml.includes("<svg"));
+    assert.ok(modalHtml.includes('data-more-info="sensor.bt7_hw_top_40013"'));
+    assert.ok(modalHtml.includes('data-more-info="sensor.bt6_hw_load_40014"'));
+
+    handlers.boost({ stopPropagation: () => {} });
     assert.strictEqual(serviceCalls.length, 1);
     assert.strictEqual(serviceCalls[0].domain, "water_heater");
     assert.strictEqual(serviceCalls[0].service, "set_operation_mode");
     assert.strictEqual(serviceCalls[0].data.operation_mode, "high_demand");
 
-    // When active, click turns it back to heat_pump
-    handlers[0].el.attrs["data-active"] = "true";
-    handlers[0].fn({ stopPropagation: () => {} });
-    assert.strictEqual(serviceCalls[1].data.operation_mode, "heat_pump");
+    handlers.comfort({ stopPropagation: () => {} });
+    assert.strictEqual(serviceCalls.length, 2);
+    assert.strictEqual(serviceCalls[1].domain, "select");
+    assert.strictEqual(serviceCalls[1].service, "select_option");
+    assert.strictEqual(serviceCalls[1].data.option, "LUXURY");
   });
 });

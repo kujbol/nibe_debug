@@ -3,6 +3,7 @@
  */
 
 import { CARD_VERSION, PUMP_ICON } from "./constants.js";
+import { renderDhwMicroDashboard } from "./dhw-panel.js";
 import { renderDiagnosticsPanel } from "./diagnostics-panel.js";
 import { CARD_STYLES } from "./styles.js";
 import {
@@ -22,6 +23,7 @@ export class NibeDebugCard extends HTMLElement {
     this._config = { layout: "expanded" };
     this._activeTab = "temps";
     this._modalOpen = false;
+    this._dhwModalOpen = false;
     this._lastRenderSig = null;
   }
 
@@ -49,8 +51,11 @@ export class NibeDebugCard extends HTMLElement {
     if (!hass) return "no-hass";
     const entityId = this._resolveEntityId();
     const stateObj = entityId ? hass.states?.[entityId] : null;
-    const dhwBoostEid = stateObj?.attributes?.dhw_boost?.entity_id;
+    const dhwBoost = stateObj?.attributes?.dhw_boost || {};
+    const dhwBoostEid = dhwBoost.entity_id;
     const dhwBoostState = dhwBoostEid ? hass.states?.[dhwBoostEid] : null;
+    const comfortEid = dhwBoost.comfort_select_entity_id;
+    const comfortState = comfortEid ? hass.states?.[comfortEid] : null;
     const companions = findCompanionEntities(hass, entityId);
     const compParts = Object.keys(companions)
       .sort()
@@ -64,6 +69,7 @@ export class NibeDebugCard extends HTMLElement {
       this._config?.layout || "expanded",
       this._activeTab,
       this._modalOpen ? "1" : "0",
+      this._dhwModalOpen ? "1" : "0",
       entityId || "",
       stateObj?.state || "",
       stateObj?.last_updated || "",
@@ -71,6 +77,7 @@ export class NibeDebugCard extends HTMLElement {
       stateObj?.attributes?.selected_baseline_id || "",
       Array.isArray(stateObj?.attributes?.saved_baselines) ? stateObj.attributes.saved_baselines.length : 0,
       dhwBoostEid ? `${dhwBoostEid}:${dhwBoostState?.state || ""}:${dhwBoostState?.last_updated || ""}` : "",
+      comfortEid ? `${comfortEid}:${comfortState?.state || ""}:${comfortState?.last_updated || ""}` : "",
       compParts,
     ].join("::");
   }
@@ -158,6 +165,12 @@ export class NibeDebugCard extends HTMLElement {
         } else if (action === "close-modal") {
           this._modalOpen = false;
           this.render();
+        } else if (action === "open-dhw-modal") {
+          this._dhwModalOpen = true;
+          this.render();
+        } else if (action === "close-dhw-modal") {
+          this._dhwModalOpen = false;
+          this.render();
         } else if (action === "dhw-boost") {
           const eid = el.getAttribute("data-entity");
           const kind = el.getAttribute("data-kind");
@@ -174,6 +187,15 @@ export class NibeDebugCard extends HTMLElement {
                 option: isActive ? "NORMAL" : "LUXURY",
               });
             }
+          }
+        } else if (action === "dhw-comfort") {
+          const eid = el.getAttribute("data-entity");
+          const option = el.getAttribute("data-option");
+          if (eid && option && this._hass) {
+            this._hass.callService("select", "select_option", {
+              entity_id: eid,
+              option,
+            });
           }
         }
       });
@@ -271,6 +293,25 @@ export class NibeDebugCard extends HTMLElement {
     const dhwTemp = live.bt7_hw_top ?? live.bt6_hw_load;
     const heatingTemp = live.effective_supply ?? live.bt2_supply ?? live.bt12_condenser_out;
     const tiles = attrs.tile_entities || {};
+    const dhwBoost = attrs.dhw_boost || {};
+    const dhwWhEid = dhwBoost.water_heater_entity_id || (dhwBoost.kind === "water_heater" ? dhwBoost.entity_id : null);
+    const dhwWhState = dhwWhEid ? this._hass?.states?.[dhwWhEid] : null;
+    const dhwComfortEid = dhwBoost.comfort_select_entity_id || (dhwBoost.kind === "select" ? dhwBoost.entity_id : null);
+    const dhwComfortState = dhwComfortEid ? this._hass?.states?.[dhwComfortEid] : null;
+    const dhwBoostActive = dhwBoost.kind === "water_heater"
+      ? String(dhwWhState?.state || dhwBoost.mode || "").toLowerCase() === "high_demand"
+      : dhwBoost.kind === "select"
+        ? String(dhwComfortState?.state || dhwBoost.mode || "").toUpperCase() === "LUXURY"
+        : Boolean(dhwBoost.active);
+    const dhwTargetLow = dhwWhState?.attributes?.target_temp_low ?? dhwBoost.target_temp_low;
+    const dhwTargetHigh = dhwWhState?.attributes?.target_temp_high ?? dhwBoost.target_temp_high;
+    const dhwSub =
+      dhwTargetLow != null && dhwTargetHigh != null
+        ? `${fmtNum(dhwTargetLow, 0)}–${fmtNum(dhwTargetHigh, 0)} °C${live.bt6_hw_load != null ? ` · BT6 ${fmtNum(live.bt6_hw_load, 1)}°` : ""}`
+        : live.bt7_hw_top != null && live.bt6_hw_load != null
+          ? `BT6 ${fmtNum(live.bt6_hw_load, 1, "°C")}`
+          : "";
+
     const tileAttrs = (baseClass, key) => {
       const eid = tiles[key];
       return eid
@@ -285,10 +326,10 @@ export class NibeDebugCard extends HTMLElement {
           <div class="kpi-val">${fmtKpi(homeTemp, 1, "°C")}</div>
           ${live.target_room_temp != null ? `<div class="kpi-sub">${escapeHtml(tr.temps.target)} ${fmtNum(live.target_room_temp, 1, "°C")}</div>` : ""}
         </div>
-        <div ${tileAttrs("temp-tile dhw", "dhw")}>
-          <div class="kpi-label">${escapeHtml(tr.temps.dhw)}</div>
+        <div class="temp-tile dhw clickable" data-action="open-dhw-modal">
+          <div class="kpi-label">${escapeHtml(tr.temps.dhw)}${dhwBoostActive ? `<span class="lux-chip">LUX</span>` : ""}</div>
           <div class="kpi-val">${fmtKpi(dhwTemp, 1, "°C")}</div>
-          ${live.bt7_hw_top != null && live.bt6_hw_load != null ? `<div class="kpi-sub">BT6 ${fmtNum(live.bt6_hw_load, 1, "°C")}</div>` : ""}
+          ${dhwSub ? `<div class="kpi-sub">${escapeHtml(dhwSub)}</div>` : ""}
         </div>
         <div ${tileAttrs("temp-tile heating", "heating")}>
           <div class="kpi-label">${escapeHtml(tr.temps.heating)}</div>
@@ -360,17 +401,6 @@ export class NibeDebugCard extends HTMLElement {
       </div>
     `;
 
-    const dhwBoost = attrs.dhw_boost || {};
-    const dhwBoostLiveState = dhwBoost.entity_id ? this._hass?.states?.[dhwBoost.entity_id] : null;
-    const dhwBoostActive = dhwBoost.kind === "water_heater"
-      ? String(dhwBoostLiveState?.state || dhwBoost.mode || "").toLowerCase() === "high_demand"
-      : dhwBoost.kind === "select"
-        ? String(dhwBoostLiveState?.state || dhwBoost.mode || "").toUpperCase() === "LUXURY"
-        : Boolean(dhwBoost.active);
-    const boostButtonHtml = dhwBoost.entity_id
-      ? `<button class="nd-btn lux ${dhwBoostActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhwBoost.entity_id)}" data-kind="${escapeHtml(dhwBoost.kind || "water_heater")}" data-active="${dhwBoostActive ? "true" : "false"}">${escapeHtml(dhwBoostActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>`
-      : "";
-
     const fullPanel = renderDiagnosticsPanel({
       attrs,
       companions,
@@ -398,8 +428,8 @@ export class NibeDebugCard extends HTMLElement {
 
         ${
           isCompact
-            ? `<div class="compact-actions">${boostButtonHtml}<button class="nd-btn primary ${boostButtonHtml ? "" : "full-width"}" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button></div>`
-            : `${boostButtonHtml ? `<div class="compact-actions" style="margin-bottom:12px;">${boostButtonHtml}</div>` : ""}${fullPanel}`
+            ? `<button class="nd-btn primary full-width" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>`
+            : fullPanel
         }
       </ha-card>
       ${
@@ -417,6 +447,11 @@ export class NibeDebugCard extends HTMLElement {
           </div>
         </div>
       `
+          : ""
+      }
+      ${
+        this._dhwModalOpen
+          ? renderDhwMicroDashboard({ attrs, hass: this._hass, lang, tr })
           : ""
       }
     `;

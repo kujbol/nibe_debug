@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.4.1";
+export const CARD_VERSION = "0.5.0";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -97,6 +97,20 @@ export const I18N = {
       close: "Close",
       dhw_boost: "Hot Water Boost (Lux)",
       dhw_boost_active: "Lux Boost Active (Stop)",
+    },
+    dhw_panel: {
+      title: "Hot Water Tank (DHW)",
+      current_top: "Current Top (BT7)",
+      expected_range: "Expected Range",
+      comfort_mode: "Comfort Mode (Reg 47041)",
+      blockers_title: "Heating Readiness & Blocking Rules",
+      no_blockers_data: "Waiting for telemetry to check DHW rules.",
+      chart_title: "Tank Temperature History (24h)",
+      target_band: "Target Range",
+      ha_history: "Full HA History Graphs",
+      status_lux: "LUX Active",
+      status_heating: "Heating DHW",
+      status_standby: "Standby",
     },
     validation: {
       title: "Measurement Validation & Before/After",
@@ -218,6 +232,20 @@ export const I18N = {
       close: "Zamknij",
       dhw_boost: "Szybkie grzanie CWU (Lux)",
       dhw_boost_active: "Grzanie CWU Lux (Wyłącz)",
+    },
+    dhw_panel: {
+      title: "Zasobnik Ciepłej Wody (CWU)",
+      current_top: "Aktualna temp. góra (BT7)",
+      expected_range: "Oczekiwany zakres",
+      comfort_mode: "Tryb komfortu (Reg 47041)",
+      blockers_title: "Gotowość grzania i sprawdzenie blokad",
+      no_blockers_data: "Oczekiwanie na telemetrię do sprawdzenia reguł CWU.",
+      chart_title: "Wykres temperatury zasobnika (24h)",
+      target_band: "Zakres docelowy",
+      ha_history: "Pełna historia w Home Assistant",
+      status_lux: "LUX Aktywny",
+      status_heating: "Grzanie CWU",
+      status_standby: "Czuwanie",
     },
     validation: {
       title: "Walidacja pomiaru i porównanie Przed / Po",

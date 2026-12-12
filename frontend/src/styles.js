@@ -457,4 +457,109 @@ export const CARD_STYLES = `
     overflow-y: auto;
     padding: 18px;
   }
+  .dhw-modal {
+    max-width: 620px;
+  }
+  .dhw-hero-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .dhw-range-wrap {
+    margin-top: 10px;
+  }
+  .dhw-range-bar {
+    position: relative;
+    height: 8px;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, 0.2);
+    overflow: visible;
+  }
+  .dhw-range-band {
+    position: absolute;
+    top: 0;
+    height: 100%;
+    border-radius: 999px;
+    background: rgba(16, 185, 129, 0.45);
+  }
+  .dhw-range-marker {
+    position: absolute;
+    top: -4px;
+    width: 14px;
+    height: 14px;
+    margin-left: -7px;
+    border-radius: 50%;
+    background: #fbbf24;
+    border: 2px solid #0f172a;
+    box-shadow: 0 0 0 2px rgba(245, 158, 11, 0.45);
+  }
+  .dhw-range-labels {
+    display: flex;
+    justify-content: space-between;
+    font-size: 11px;
+    color: var(--nd-muted);
+    margin-top: 5px;
+  }
+  .dhw-pills {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .dhw-pill {
+    padding: 5px 10px;
+    font-size: 11px;
+    font-weight: 600;
+    border-radius: 8px;
+    border: 1px solid var(--nd-border);
+    background: transparent;
+    color: var(--nd-muted);
+    cursor: pointer;
+  }
+  .dhw-pill.active {
+    background: rgba(245, 158, 11, 0.22);
+    border-color: rgba(245, 158, 11, 0.65);
+    color: #fbbf24;
+  }
+  .blocker-list {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .blocker-row {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+  }
+  .blocker-dot {
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    margin-top: 4px;
+    flex-shrink: 0;
+  }
+  .blocker-dot.ok { background: var(--nd-accent); }
+  .blocker-dot.warning { background: var(--nd-amber); }
+  .blocker-dot.blocked { background: var(--nd-red); }
+  .blocker-title {
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.3;
+  }
+  .blocker-detail {
+    font-size: 11px;
+    color: var(--nd-muted);
+    line-height: 1.35;
+  }
+  .lux-chip {
+    display: inline-block;
+    margin-left: 5px;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 10px;
+    font-weight: 700;
+    background: rgba(245, 158, 11, 0.22);
+    color: #fbbf24;
+    vertical-align: middle;
+  }
 `;

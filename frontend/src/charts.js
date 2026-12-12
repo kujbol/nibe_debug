@@ -201,3 +201,69 @@ export function renderDiagnosticChart(history, tab, tr) {
     </div>
   `;
 }
+
+export function renderDhwTankChart(history, targetLow, targetHigh, tr) {
+  const width = 640;
+  const height = 175;
+  const pad = 18;
+  const pts = Array.isArray(history) ? history : [];
+
+  if (!pts.length) {
+    return `<div class="chart-box"><div style="padding:20px;text-align:center;font-size:12px;color:var(--nd-muted)">${escapeHtml(tr.status.warming_up)}</div></div>`;
+  }
+
+  const allT = [];
+  pts.forEach((p) => {
+    [p.bt7, p.bt6].forEach((v) => {
+      if (v !== null && v !== undefined) allT.push(Number(v));
+    });
+  });
+  if (targetLow != null) allT.push(Number(targetLow));
+  if (targetHigh != null) allT.push(Number(targetHigh));
+
+  const minT = Math.min(30, ...(allT.length ? allT : [35])) - 2;
+  const maxT = Math.max(60, ...(allT.length ? allT : [55])) + 2;
+  const span = Math.max(1e-3, maxT - minT);
+  const usableH = height - pad * 2;
+  const usableW = width - pad * 2;
+  const toY = (val) => pad + usableH - ((Number(val) - minT) / span) * usableH;
+
+  const cheapBg = renderCheapShading(pts, width, height, pad);
+  const timeTicks = renderTimeTicks(pts, width, height, pad);
+  const bt7Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt7);
+  const bt6Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt6);
+
+  let targetBand = "";
+  if (targetLow != null && targetHigh != null) {
+    const yHigh = toY(targetHigh);
+    const yLow = toY(targetLow);
+    const bandTop = Math.min(yHigh, yLow);
+    const bandH = Math.max(2, Math.abs(yLow - yHigh));
+    targetBand = `
+      <rect x="${pad}" y="${bandTop.toFixed(1)}" width="${usableW}" height="${bandH.toFixed(1)}" fill="rgba(16, 185, 129, 0.14)" />
+      <line x1="${pad}" y1="${yHigh.toFixed(1)}" x2="${width - pad}" y2="${yHigh.toFixed(1)}" stroke="rgba(16, 185, 129, 0.55)" stroke-dasharray="4 3" stroke-width="1" />
+      <line x1="${pad}" y1="${yLow.toFixed(1)}" x2="${width - pad}" y2="${yLow.toFixed(1)}" stroke="rgba(16, 185, 129, 0.55)" stroke-dasharray="4 3" stroke-width="1" />
+      <text x="${width - pad - 4}" y="${(yHigh - 3).toFixed(1)}" font-size="9" fill="#10b981" text-anchor="end">${fmtNum(targetHigh, 1)} °C</text>
+      <text x="${width - pad - 4}" y="${(yLow + 10).toFixed(1)}" font-size="9" fill="#10b981" text-anchor="end">${fmtNum(targetLow, 1)} °C</text>
+    `;
+  }
+
+  return `
+    <div class="chart-box" style="margin-bottom:10px;">
+      <svg viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="none">
+        ${cheapBg}
+        ${targetBand}
+        <line x1="${pad}" y1="${height - pad}" x2="${width - pad}" y2="${height - pad}" stroke="rgba(148,163,184,0.25)"/>
+        ${bt7Line ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2.2" points="${bt7Line}"/>` : ""}
+        ${bt6Line ? `<polyline fill="none" stroke="#f97316" stroke-width="1.6" stroke-dasharray="4 2" points="${bt6Line}"/>` : ""}
+        ${timeTicks}
+      </svg>
+      <div class="chart-legend">
+        <span><span class="dot" style="background:#f59e0b"></span>BT7 HW Top</span>
+        <span><span class="dot" style="background:#f97316"></span>BT6 HW Load</span>
+        ${targetLow != null && targetHigh != null ? `<span><span class="dot" style="background:rgba(16,185,129,0.55)"></span>${escapeHtml(tr.dhw_panel?.target_band || "Target Band")}</span>` : ""}
+        <span><span class="dot" style="background:rgba(16,185,129,0.25)"></span>G12w Off-Peak</span>
+      </div>
+    </div>
+  `;
+}

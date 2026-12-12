@@ -455,3 +455,61 @@ async def test_named_baselines_and_starts_24h_consistency(hass):
     assert coordinator.saved_baselines[0]["id"] == first_id
 
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_dhw_boost_and_blocker_diagnostics(hass):
+    nibe_entry = MockConfigEntry(domain="nibe_heatpump", title="VVM320", data={})
+    nibe_entry.add_to_hass(hass)
+
+    reg = er.async_get(hass)
+    s_bt7 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40013", config_entry=nibe_entry)
+    s_bt6 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40014", config_entry=nibe_entry)
+    n_add = reg.async_get_or_create("number", "nibe_heatpump", f"{nibe_entry.entry_id}-47212", config_entry=nibe_entry)
+    sel_comf = reg.async_get_or_create("select", "nibe_heatpump", f"{nibe_entry.entry_id}-47041", config_entry=nibe_entry)
+    wh = reg.async_get_or_create("water_heater", "nibe_heatpump", f"{nibe_entry.entry_id}-hot_water", config_entry=nibe_entry)
+
+    hass.states.async_set(s_bt7.entity_id, "43.7")
+    hass.states.async_set(s_bt6.entity_id, "43.5")
+    hass.states.async_set(n_add.entity_id, "0.0")
+    hass.states.async_set(
+        sel_comf.entity_id,
+        "NORMAL",
+        {"options": ["ECONOMY", "NORMAL", "LUXURY", "SMART CONTROL"]},
+    )
+    hass.states.async_set(
+        wh.entity_id,
+        "heat_pump",
+        {
+            "operation_list": ["high_demand", "heat_pump"],
+            "target_temp_low": 39.0,
+            "target_temp_high": 43.0,
+            "current_temperature": 43.7,
+        },
+    )
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="NIBE BA-SVM 10-200",
+        data={CONF_NAME: "NIBE Debug", CONF_AUTO_ENABLE_ENTITIES: False},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    summary = hass.states.get("sensor.nibe_debug_diagnostic_summary")
+    assert summary is not None
+    dhw = summary.attributes["dhw_boost"]
+    assert dhw["entity_id"] == wh.entity_id
+    assert dhw["target_temp_low"] == 39.0
+    assert dhw["target_temp_high"] == 43.0
+    assert dhw["comfort_select_entity_id"] == sel_comf.entity_id
+    assert dhw["bt7_entity_id"] == s_bt7.entity_id
+    assert dhw["bt6_entity_id"] == s_bt6.entity_id
+
+    by_id = {b["id"]: b for b in dhw["blockers"]}
+    assert by_id["temp_window"]["status"] == "warning"
+    assert by_id["immersion_limit"]["status"] == "warning"
+    assert by_id["optimizer_rule"]["status"] == "ok"
+    assert by_id["alarms"]["status"] == "ok"
+
+    assert await hass.config_entries.async_unload(entry.entry_id)
