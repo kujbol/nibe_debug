@@ -41,6 +41,7 @@ export function renderDiagnosticsPanel({
 
     const compRows = comp?.metrics
       ? Object.values(comp.metrics)
+          .filter((m) => m.baseline != null || m.current != null)
           .map((m) => {
             const label = val.metrics[m.key] || m.key;
             const dec = m.key === "starts_24h" ? 0 : (m.key.includes("pct") || m.key === "avg_outdoor_c") ? 1 : 2;
@@ -107,7 +108,7 @@ export function renderDiagnosticsPanel({
             <span>${escapeHtml(val.weather_ctx)}: ${fmtNum(comp.baseline_outdoor_c, 1, "°C")}${escapeHtml(rangeTxt(comp.baseline_min_outdoor_c, comp.baseline_max_outdoor_c))} (${fmtNum(comp.baseline_sample_hours, 1, "h")}) → ${fmtNum(comp.current_outdoor_c, 1, "°C")}${escapeHtml(rangeTxt(comp.current_min_outdoor_c, comp.current_max_outdoor_c))} (${fmtNum(comp.current_sample_hours, 1, "h")})${matchBadge ? ` · ${matchBadge}` : ""}</span>
             ${
               comp.headline_savings_pct != null
-                ? `<span>${escapeHtml(val.headline)}: <strong class="${comp.headline_savings_pct >= 0 ? "delta-good" : "delta-bad"}">${comp.headline_savings_pct > 0 ? "-" : "+"}${Math.abs(comp.headline_savings_pct).toFixed(1)}%</strong></span>`
+                ? `<span>${escapeHtml(comp.headline_basis === "heating_el_kwh_per_hdd" ? val.headline_heating : val.headline)}: <strong class="${comp.headline_savings_pct >= 0 ? "delta-good" : "delta-bad"}">${comp.headline_savings_pct > 0 ? "-" : "+"}${Math.abs(comp.headline_savings_pct).toFixed(1)}%</strong></span>`
                 : ""
             }
           </div>

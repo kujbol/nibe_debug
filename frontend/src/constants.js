@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.4.0";
+export const CARD_VERSION = "0.4.1";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -116,17 +116,21 @@ export const I18N = {
       after: "Current",
       delta: "Change",
       headline: "Weather-normalized change",
+      headline_heating: "Heating / HDD (excl. DHW)",
       weather_ctx: "Avg BT1",
       weather_close: "Similar weather",
       weather_moderate: "Weather differs",
       weather_divergent: "Large temp gap",
       metrics: {
         avg_outdoor_c: "Avg Outdoor BT1 (°C)",
-        el_kwh_per_hdd: "El. kWh / HDD",
+        heating_el_kwh_per_hdd: "Heating kWh / HDD (excl. DHW)",
+        el_kwh_per_hdd: "Total kWh / HDD (incl. DHW)",
+        heating_cop_24h: "Heating COP 24h",
+        dhw_cop_24h: "DHW COP 24h",
         cop_24h: "24h COP",
         avg_carnot_efficiency_pct: "Carnot Eff. %",
         immersion_el_kwh: "Immersion 24h kWh",
-        dhw_el_kwh: "DHW 24h kWh",
+        dhw_el_kwh: "DHW Usage 24h (kWh)",
         cheap_share_pct: "G12w Off-Peak %",
         cost_per_kwh_th: "PLN / kWh th",
         starts_24h: "Starts 24h",
@@ -233,17 +237,21 @@ export const I18N = {
       after: "Obecnie",
       delta: "Zmiana",
       headline: "Zmiana skorygowana o pogodę",
+      headline_heating: "CO / HDD (bez CWU)",
       weather_ctx: "Śr. BT1",
       weather_close: "Zbliżona pogoda",
       weather_moderate: "Różnica pogody",
       weather_divergent: "Duża różnica temp.",
       metrics: {
         avg_outdoor_c: "Śr. temp. zewn. BT1 (°C)",
-        el_kwh_per_hdd: "kWh el. / HDD",
+        heating_el_kwh_per_hdd: "CO kWh el. / HDD (bez CWU)",
+        el_kwh_per_hdd: "Łącznie kWh / HDD (z CWU)",
+        heating_cop_24h: "COP CO 24h",
+        dhw_cop_24h: "COP CWU 24h",
         cop_24h: "COP 24h",
         avg_carnot_efficiency_pct: "Sprawność Carnota %",
         immersion_el_kwh: "Grzałka 24h kWh",
-        dhw_el_kwh: "CWU 24h kWh",
+        dhw_el_kwh: "Zużycie CWU 24h (kWh)",
         cheap_share_pct: "Tania taryfa G12w %",
         cost_per_kwh_th: "PLN / kWh ciepła",
         starts_24h: "Starty 24h",

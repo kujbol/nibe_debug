@@ -185,6 +185,39 @@ def test_baseline_comparison_calculates_weather_normalized_savings():
     assert compute_baseline_comparison(None, current) is None
 
 
+def test_baseline_headline_isolates_space_heating_from_dhw_drift():
+    baseline = {
+        "id": "curve_4",
+        "name": "Curve 4",
+        "captured_at": "2026-12-09T08:00:00+01:00",
+        "sample_hours": 24.0,
+        "avg_outdoor_c": 1.0,
+        "heating_el_kwh_per_hdd": 1.0,
+        "el_kwh_per_hdd": 1.2,
+        "heating_cop_24h": 3.6,
+        "dhw_cop_24h": 2.6,
+        "cop_24h": 3.4,
+        "dhw_el_kwh": 2.5,
+    }
+    current = {
+        "sample_hours": 24.0,
+        "avg_outdoor_c": 1.1,
+        "heating_el_kwh_per_hdd": 0.85,
+        "el_kwh_per_hdd": 1.35,
+        "heating_cop_24h": 3.9,
+        "dhw_cop_24h": 2.8,
+        "cop_24h": 3.4,
+        "dhw_el_kwh": 6.0,
+    }
+    comp = compute_baseline_comparison(baseline, current)
+    assert comp is not None
+    assert comp["headline_savings_pct"] == 15.0
+    assert comp["headline_basis"] == "heating_el_kwh_per_hdd"
+    assert comp["metrics"]["dhw_el_kwh"]["improved"] is None
+    assert comp["metrics"]["heating_cop_24h"]["improved"] is True
+    assert comp["metrics"]["dhw_cop_24h"]["improved"] is True
+
+
 def test_eb101_cop_fallbacks_and_pv_cost_offset():
     # Case 1: No BF1 flow, EB101 BT12 condenser supply + BT3 return + EB101 charge pump %
     snap_pump = TelemetrySnapshot(

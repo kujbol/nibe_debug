@@ -644,6 +644,11 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         cost_per_kwh_th = round(cost_pln / total_th, 3) if total_th >= 0.5 else None
         thermal_per_hdd = round(heat_th / hdd, 2) if hdd >= 0.5 and heat_th > 0 else None
         el_kwh_per_hdd = round(total_el / hdd, 2) if hdd >= 0.3 and total_el > 0 else None
+        heating_el_per_hdd = (
+            round((heat_el + defrost_el) / hdd, 2)
+            if hdd >= 0.3 and (heat_el + defrost_el) > 0
+            else None
+        )
 
         recent_hist = [p for p in self.history_24h if p.get("ts", 0) >= cutoff]
         bt1_vals = [float(p["bt1"]) for p in recent_hist if isinstance(p.get("bt1"), (int, float))]
@@ -754,6 +759,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "cost_per_kwh_th": cost_per_kwh_th,
             "thermal_kwh_per_hdd": thermal_per_hdd,
             "hdd_24h": hdd,
+            "heating_el_kwh_per_hdd": heating_el_per_hdd,
             "el_kwh_per_hdd": el_kwh_per_hdd,
             "avg_outdoor_c": avg_outdoor_c,
             "min_outdoor_c": min_outdoor_c,
@@ -1196,7 +1202,10 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "avg_outdoor_c": energy_24h.get("avg_outdoor_c"),
             "min_outdoor_c": energy_24h.get("min_outdoor_c"),
             "max_outdoor_c": energy_24h.get("max_outdoor_c"),
+            "heating_el_kwh_per_hdd": energy_24h.get("heating_el_kwh_per_hdd"),
             "el_kwh_per_hdd": energy_24h.get("el_kwh_per_hdd"),
+            "heating_cop_24h": energy_24h.get("heating_cop_24h"),
+            "dhw_cop_24h": energy_24h.get("dhw_cop_24h"),
             "cop_24h": energy_24h.get("cop_24h"),
             "avg_carnot_efficiency_pct": energy_24h.get("avg_carnot_efficiency_pct"),
             "immersion_el_kwh": energy_24h.get("immersion_el_kwh"),

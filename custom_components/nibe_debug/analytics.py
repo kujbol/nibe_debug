@@ -1102,11 +1102,14 @@ def compute_health_score(
 _BASELINE_METRIC_RULES: tuple[tuple[str, bool | None], ...] = (
     # (key, higher_is_better; None = neutral context metric)
     ("avg_outdoor_c", None),
+    ("heating_el_kwh_per_hdd", False),
     ("el_kwh_per_hdd", False),
+    ("heating_cop_24h", True),
+    ("dhw_cop_24h", True),
     ("cop_24h", True),
     ("avg_carnot_efficiency_pct", True),
     ("immersion_el_kwh", False),
-    ("dhw_el_kwh", False),
+    ("dhw_el_kwh", None),
     ("cheap_share_pct", True),
     ("cost_per_kwh_th", False),
     ("starts_24h", False),
@@ -1152,22 +1155,32 @@ def compute_baseline_comparison(
 
     # Headline savings %: positive = improvement/savings vs baseline
     headline_savings_pct: float | None = None
+    headline_basis: str | None = None
+    heat_hdd_m = metrics_out["heating_el_kwh_per_hdd"]
     hdd_m = metrics_out["el_kwh_per_hdd"]
     cost_m = metrics_out["cost_per_kwh_th"]
     cop_m = metrics_out["cop_24h"]
 
-    if hdd_m["baseline"] and hdd_m["baseline"] > 0 and hdd_m["current"] is not None:
+    if heat_hdd_m["baseline"] and heat_hdd_m["baseline"] > 0 and heat_hdd_m["current"] is not None:
+        headline_savings_pct = round(
+            ((heat_hdd_m["baseline"] - heat_hdd_m["current"]) / heat_hdd_m["baseline"]) * 100.0, 1
+        )
+        headline_basis = "heating_el_kwh_per_hdd"
+    elif hdd_m["baseline"] and hdd_m["baseline"] > 0 and hdd_m["current"] is not None:
         headline_savings_pct = round(
             ((hdd_m["baseline"] - hdd_m["current"]) / hdd_m["baseline"]) * 100.0, 1
         )
+        headline_basis = "el_kwh_per_hdd"
     elif cost_m["baseline"] and cost_m["baseline"] > 0 and cost_m["current"] is not None:
         headline_savings_pct = round(
             ((cost_m["baseline"] - cost_m["current"]) / cost_m["baseline"]) * 100.0, 1
         )
+        headline_basis = "cost_per_kwh_th"
     elif cop_m["baseline"] and cop_m["baseline"] > 0 and cop_m["current"] is not None:
         headline_savings_pct = round(
             ((cop_m["current"] - cop_m["baseline"]) / cop_m["baseline"]) * 100.0, 1
         )
+        headline_basis = "cop_24h"
 
     b_out = baseline.get("avg_outdoor_c")
     c_out = current.get("avg_outdoor_c")
@@ -1199,6 +1212,7 @@ def compute_baseline_comparison(
         "outdoor_delta_c": outdoor_delta_c,
         "weather_match": weather_match,
         "headline_savings_pct": headline_savings_pct,
+        "headline_basis": headline_basis,
         "metrics": metrics_out,
     }
 

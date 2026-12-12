@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.4.0";
+var CARD_VERSION = "0.4.1";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -110,17 +110,21 @@ var I18N = {
       after: "Current",
       delta: "Change",
       headline: "Weather-normalized change",
+      headline_heating: "Heating / HDD (excl. DHW)",
       weather_ctx: "Avg BT1",
       weather_close: "Similar weather",
       weather_moderate: "Weather differs",
       weather_divergent: "Large temp gap",
       metrics: {
         avg_outdoor_c: "Avg Outdoor BT1 (\xB0C)",
-        el_kwh_per_hdd: "El. kWh / HDD",
+        heating_el_kwh_per_hdd: "Heating kWh / HDD (excl. DHW)",
+        el_kwh_per_hdd: "Total kWh / HDD (incl. DHW)",
+        heating_cop_24h: "Heating COP 24h",
+        dhw_cop_24h: "DHW COP 24h",
         cop_24h: "24h COP",
         avg_carnot_efficiency_pct: "Carnot Eff. %",
         immersion_el_kwh: "Immersion 24h kWh",
-        dhw_el_kwh: "DHW 24h kWh",
+        dhw_el_kwh: "DHW Usage 24h (kWh)",
         cheap_share_pct: "G12w Off-Peak %",
         cost_per_kwh_th: "PLN / kWh th",
         starts_24h: "Starts 24h"
@@ -227,17 +231,21 @@ var I18N = {
       after: "Obecnie",
       delta: "Zmiana",
       headline: "Zmiana skorygowana o pogod\u0119",
+      headline_heating: "CO / HDD (bez CWU)",
       weather_ctx: "\u015Ar. BT1",
       weather_close: "Zbli\u017Cona pogoda",
       weather_moderate: "R\xF3\u017Cnica pogody",
       weather_divergent: "Du\u017Ca r\xF3\u017Cnica temp.",
       metrics: {
         avg_outdoor_c: "\u015Ar. temp. zewn. BT1 (\xB0C)",
-        el_kwh_per_hdd: "kWh el. / HDD",
+        heating_el_kwh_per_hdd: "CO kWh el. / HDD (bez CWU)",
+        el_kwh_per_hdd: "\u0141\u0105cznie kWh / HDD (z CWU)",
+        heating_cop_24h: "COP CO 24h",
+        dhw_cop_24h: "COP CWU 24h",
         cop_24h: "COP 24h",
         avg_carnot_efficiency_pct: "Sprawno\u015B\u0107 Carnota %",
         immersion_el_kwh: "Grza\u0142ka 24h kWh",
-        dhw_el_kwh: "CWU 24h kWh",
+        dhw_el_kwh: "Zu\u017Cycie CWU 24h (kWh)",
         cheap_share_pct: "Tania taryfa G12w %",
         cost_per_kwh_th: "PLN / kWh ciep\u0142a",
         starts_24h: "Starty 24h"
@@ -525,7 +533,7 @@ function renderDiagnosticsPanel({
   const renderValidationSection = () => {
     const val = tr.validation;
     const hmText = cal.agreement_pct != null ? `${fmtNum(cal.agreement_pct, 0, "%")} (${fmtNum(cal.calculated_th_kwh, 1)} / ${fmtNum(cal.nibe_hm_th_kwh, 1)} kWh)` : val.collecting;
-    const compRows = comp?.metrics ? Object.values(comp.metrics).map((m) => {
+    const compRows = comp?.metrics ? Object.values(comp.metrics).filter((m) => m.baseline != null || m.current != null).map((m) => {
       const label = val.metrics[m.key] || m.key;
       const dec = m.key === "starts_24h" ? 0 : m.key.includes("pct") || m.key === "avg_outdoor_c" ? 1 : 2;
       const unit = m.key === "avg_outdoor_c" ? " \xB0C" : "";
@@ -567,7 +575,7 @@ function renderDiagnosticsPanel({
         ${comp ? `
           <div style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
             <span>${escapeHtml(val.weather_ctx)}: ${fmtNum(comp.baseline_outdoor_c, 1, "\xB0C")}${escapeHtml(rangeTxt(comp.baseline_min_outdoor_c, comp.baseline_max_outdoor_c))} (${fmtNum(comp.baseline_sample_hours, 1, "h")}) \u2192 ${fmtNum(comp.current_outdoor_c, 1, "\xB0C")}${escapeHtml(rangeTxt(comp.current_min_outdoor_c, comp.current_max_outdoor_c))} (${fmtNum(comp.current_sample_hours, 1, "h")})${matchBadge ? ` \xB7 ${matchBadge}` : ""}</span>
-            ${comp.headline_savings_pct != null ? `<span>${escapeHtml(val.headline)}: <strong class="${comp.headline_savings_pct >= 0 ? "delta-good" : "delta-bad"}">${comp.headline_savings_pct > 0 ? "-" : "+"}${Math.abs(comp.headline_savings_pct).toFixed(1)}%</strong></span>` : ""}
+            ${comp.headline_savings_pct != null ? `<span>${escapeHtml(comp.headline_basis === "heating_el_kwh_per_hdd" ? val.headline_heating : val.headline)}: <strong class="${comp.headline_savings_pct >= 0 ? "delta-good" : "delta-bad"}">${comp.headline_savings_pct > 0 ? "-" : "+"}${Math.abs(comp.headline_savings_pct).toFixed(1)}%</strong></span>` : ""}
           </div>
           <table class="cmp-table">
             <thead><tr><th></th><th>${escapeHtml(comp.baseline_name || val.before)}</th><th>${escapeHtml(val.after)}</th><th>${escapeHtml(val.delta)}</th></tr></thead>
