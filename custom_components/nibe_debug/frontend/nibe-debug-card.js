@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.3.9";
+var CARD_VERSION = "0.3.10";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -88,7 +88,9 @@ var I18N = {
       boost: "Cheap Window Offset (+)",
       base_off: "Base Offset S1",
       expand: "Open Diagnostics Console",
-      close: "Close"
+      close: "Close",
+      dhw_boost: "Hot Water Boost (Lux)",
+      dhw_boost_active: "Lux Boost Active (Stop)"
     },
     validation: {
       title: "Measurement Validation & Before/After",
@@ -196,7 +198,9 @@ var I18N = {
       boost: "Podbicie krzywej w tanim oknie (+)",
       base_off: "Bazowe przesuni\u0119cie S1",
       expand: "Otw\xF3rz konsol\u0119 diagnostyczn\u0105",
-      close: "Zamknij"
+      close: "Zamknij",
+      dhw_boost: "Szybkie grzanie CWU (Lux)",
+      dhw_boost_active: "Grzanie CWU Lux (Wy\u0142\u0105cz)"
     },
     validation: {
       title: "Walidacja pomiaru i por\xF3wnanie Przed / Po",
@@ -782,6 +786,9 @@ var CARD_STYLES = `
     gap: 8px;
     margin-bottom: 14px;
   }
+  .kpi-grid.compact {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   @container (min-width: 560px) {
     .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .kpi-grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -908,6 +915,32 @@ var CARD_STYLES = `
     justify-content: center;
     align-items: center;
     padding: 10px 14px;
+    font-size: 13px;
+    border-radius: 10px;
+  }
+  button.nd-btn.lux {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
+  }
+  button.nd-btn.lux:hover { background: rgba(245, 158, 11, 0.28); }
+  button.nd-btn.lux.active {
+    background: rgba(245, 158, 11, 0.34);
+    border-color: #f59e0b;
+    color: #fef3c7;
+  }
+  .compact-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .compact-actions .nd-btn {
+    flex: 1 1 150px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 12px;
     font-size: 13px;
     border-radius: 10px;
   }
@@ -1095,6 +1128,8 @@ var NibeDebugCard = class extends HTMLElement {
     if (!hass) return "no-hass";
     const entityId = this._resolveEntityId();
     const stateObj = entityId ? hass.states?.[entityId] : null;
+    const dhwBoostEid = stateObj?.attributes?.dhw_boost?.entity_id;
+    const dhwBoostState = dhwBoostEid ? hass.states?.[dhwBoostEid] : null;
     const companions = findCompanionEntities(hass, entityId);
     const compParts = Object.keys(companions).sort().map((k) => {
       const c = companions[k];
@@ -1109,6 +1144,7 @@ var NibeDebugCard = class extends HTMLElement {
       stateObj?.state || "",
       stateObj?.last_updated || "",
       stateObj?.attributes?.updated_at || "",
+      dhwBoostEid ? `${dhwBoostEid}:${dhwBoostState?.state || ""}:${dhwBoostState?.last_updated || ""}` : "",
       compParts
     ].join("::");
   }
@@ -1179,6 +1215,23 @@ var NibeDebugCard = class extends HTMLElement {
         } else if (action === "close-modal") {
           this._modalOpen = false;
           this.render();
+        } else if (action === "dhw-boost") {
+          const eid = el.getAttribute("data-entity");
+          const kind = el.getAttribute("data-kind");
+          const isActive = el.getAttribute("data-active") === "true";
+          if (eid && this._hass) {
+            if (kind === "water_heater") {
+              this._hass.callService("water_heater", "set_operation_mode", {
+                entity_id: eid,
+                operation_mode: isActive ? "heat_pump" : "high_demand"
+              });
+            } else {
+              this._hass.callService("select", "select_option", {
+                entity_id: eid,
+                option: isActive ? "NORMAL" : "LUXURY"
+              });
+            }
+          }
         }
       });
     });
@@ -1280,10 +1333,12 @@ var NibeDebugCard = class extends HTMLElement {
     `;
     const buildKpiStrip = (compact) => `
       <div class="kpi-grid ${compact ? "compact" : ""}">
+        ${compact ? "" : `
         <div ${tileAttrs("kpi", "cop_now")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
           <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtKpi(live.cop, 2)}</div>
         </div>
+        `}
         <div ${tileAttrs("kpi", "cop_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
           <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtKpi(e24.cop_24h, 2)}</div>
@@ -1299,16 +1354,15 @@ var NibeDebugCard = class extends HTMLElement {
           <div class="kpi-val">${fmtKpi(e24.dhw_el_kwh, 1, "kWh")}</div>
           ${e24.dhw_th_kwh != null || e24.dhw_share_pct != null ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` \u2192 ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>` : ""}
         </div>
+        ${compact ? "" : `
         <div ${tileAttrs("kpi", "immersion_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
           <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
         </div>
-        ${compact ? "" : `
         <div ${tileAttrs("kpi", "delta_t")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
           <div class="kpi-val">${fmtKpi(live.delta_t, 1, "\xB0C")}</div>
         </div>
-        `}
         <div ${tileAttrs("kpi", "cost_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
@@ -1319,7 +1373,6 @@ var NibeDebugCard = class extends HTMLElement {
       return parts.length ? `<div class="kpi-sub">${escapeHtml(parts.join(" \xB7 "))} kWh</div>` : "";
     })()}
         </div>
-        ${compact ? "" : `
         <div ${tileAttrs("kpi", "score")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
           <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}<span class="kpi-unit">%</span></div>
@@ -1327,6 +1380,10 @@ var NibeDebugCard = class extends HTMLElement {
         `}
       </div>
     `;
+    const dhwBoost = attrs.dhw_boost || {};
+    const dhwBoostLiveState = dhwBoost.entity_id ? this._hass?.states?.[dhwBoost.entity_id] : null;
+    const dhwBoostActive = dhwBoost.kind === "water_heater" ? String(dhwBoostLiveState?.state || dhwBoost.mode || "").toLowerCase() === "high_demand" : dhwBoost.kind === "select" ? String(dhwBoostLiveState?.state || dhwBoost.mode || "").toUpperCase() === "LUXURY" : Boolean(dhwBoost.active);
+    const boostButtonHtml = dhwBoost.entity_id ? `<button class="nd-btn lux ${dhwBoostActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhwBoost.entity_id)}" data-kind="${escapeHtml(dhwBoost.kind || "water_heater")}" data-active="${dhwBoostActive ? "true" : "false"}">${escapeHtml(dhwBoostActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>` : "";
     const fullPanel = renderDiagnosticsPanel({
       attrs,
       companions,
@@ -1351,7 +1408,7 @@ var NibeDebugCard = class extends HTMLElement {
         ${tempStrip}
         ${buildKpiStrip(isCompact)}
 
-        ${isCompact ? `<button class="nd-btn primary full-width" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>` : fullPanel}
+        ${isCompact ? `<div class="compact-actions">${boostButtonHtml}<button class="nd-btn primary ${boostButtonHtml ? "" : "full-width"}" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button></div>` : `${boostButtonHtml ? `<div class="compact-actions" style="margin-bottom:12px;">${boostButtonHtml}</div>` : ""}${fullPanel}`}
       </ha-card>
       ${isCompact && this._modalOpen ? `
         <div class="modal-backdrop" data-action="close-modal">

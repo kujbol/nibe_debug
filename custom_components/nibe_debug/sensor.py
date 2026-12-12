@@ -107,6 +107,7 @@ class NibeDiagnosticSummarySensor(_NibeDebugBaseSensor):
             "calibration": d.get("calibration", {}),
             "companion_entities": d.get("companion_entities", {}),
             "tile_entities": d.get("tile_entities", {}),
+            "dhw_boost": d.get("dhw_boost", {}),
             "log_set_content": d.get("log_set_content", ""),
             "history_24h": d.get("history_24h", []),
             "extra_metrics": {

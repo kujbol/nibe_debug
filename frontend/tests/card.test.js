@@ -81,7 +81,7 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.deepStrictEqual(card.getGridOptions(), { columns: 12, min_columns: 6 });
   });
 
-  it("renders temperature strip and omits delta-t and health score in compact layout", () => {
+  it("renders simplified 3+3 compact layout and omits instant cop, immersion, delta-t, cost, and score", () => {
     const card = new NibeDebugCard();
     card.setConfig({ layout: "compact" });
     card.hass = {
@@ -93,8 +93,8 @@ describe("Frontend Card - NibeDebugCard", () => {
           attributes: {
             friendly_name: "NIBE BA-SVM 10-200 Diagnostic Summary",
             health_score: 95,
-            live: { mode: "idle", room_temp: 21.4, target_room_temp: 21.0, bt7_hw_top: 48.2, effective_supply: 31.5, delta_t: 4.5 },
-            energy_24h: { heating_el_kwh: 14.0 },
+            live: { mode: "idle", room_temp: 21.4, target_room_temp: 21.0, bt7_hw_top: 48.2, effective_supply: 31.5, delta_t: 4.5, cop: 3.9 },
+            energy_24h: { cop_24h: 3.6, heating_el_kwh: 14.0, dhw_el_kwh: 3.0, immersion_el_kwh: 0.0, cost_pln: 12.99 },
           },
         },
       },
@@ -109,7 +109,13 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.ok(html.includes("48.2"));
     assert.ok(html.includes("Woda CO"));
     assert.ok(html.includes("31.5"));
+    assert.ok(html.includes("COP 24h"));
+    assert.ok(html.includes("CO 24h"));
+    assert.ok(html.includes("CWU 24h"));
+    assert.ok(!html.includes("Chwilowe COP"));
+    assert.ok(!html.includes("Grzałka 24h"));
     assert.ok(!html.includes("Delta-T"));
+    assert.ok(!html.includes("Koszt 24h"));
     assert.ok(!html.includes("Ocena"));
     assert.ok(html.includes("full-width"));
   });
@@ -136,7 +142,7 @@ describe("Frontend Card - NibeDebugCard", () => {
       return [];
     };
 
-    card.setConfig({ layout: "compact" });
+    card.setConfig({ layout: "expanded" });
     card.hass = {
       language: "pl",
       states: {
@@ -223,5 +229,70 @@ describe("Frontend Card - NibeDebugCard", () => {
     };
     assert.strictEqual(renderCount, 2);
     assert.strictEqual(modalEl.scrollTop, 320);
+  });
+
+  it("renders DHW Lux Boost button and toggles water_heater operation_mode on click", () => {
+    const serviceCalls = [];
+    const handlers = [];
+    const card = new NibeDebugCard();
+    card.shadowRoot.querySelectorAll = (sel) => {
+      if (sel === "[data-action]") {
+        const fakeBtn = {
+          attrs: {
+            "data-action": "dhw-boost",
+            "data-entity": "water_heater.kotlownia_vvm320_hot_water",
+            "data-kind": "water_heater",
+            "data-active": "false",
+          },
+          getAttribute: (k) => fakeBtn.attrs[k] ?? null,
+          addEventListener: (_ev, fn) => handlers.push({ el: fakeBtn, fn }),
+        };
+        return [fakeBtn];
+      }
+      return [];
+    };
+
+    card.setConfig({ layout: "compact" });
+    card.hass = {
+      language: "pl",
+      callService: (domain, service, data) => serviceCalls.push({ domain, service, data }),
+      states: {
+        "water_heater.kotlownia_vvm320_hot_water": {
+          entity_id: "water_heater.kotlownia_vvm320_hot_water",
+          state: "heat_pump",
+          last_updated: "2026-12-12T20:45:00Z",
+          attributes: { operation_list: ["high_demand", "heat_pump"] },
+        },
+        "sensor.nibe_diagnostic_summary": {
+          entity_id: "sensor.nibe_diagnostic_summary",
+          state: "optimal",
+          attributes: {
+            live: { mode: "idle" },
+            energy_24h: {},
+            dhw_boost: {
+              entity_id: "water_heater.kotlownia_vvm320_hot_water",
+              kind: "water_heater",
+              active: false,
+              mode: "heat_pump",
+            },
+          },
+        },
+      },
+    };
+
+    const html = card.shadowRoot.innerHTML;
+    assert.ok(html.includes("Szybkie grzanie CWU (Lux)"));
+    assert.ok(!html.includes('class="nd-btn primary full-width"'));
+
+    handlers[0].fn({ stopPropagation: () => {} });
+    assert.strictEqual(serviceCalls.length, 1);
+    assert.strictEqual(serviceCalls[0].domain, "water_heater");
+    assert.strictEqual(serviceCalls[0].service, "set_operation_mode");
+    assert.strictEqual(serviceCalls[0].data.operation_mode, "high_demand");
+
+    // When active, click turns it back to heat_pump
+    handlers[0].el.attrs["data-active"] = "true";
+    handlers[0].fn({ stopPropagation: () => {} });
+    assert.strictEqual(serviceCalls[1].data.operation_mode, "heat_pump");
   });
 });

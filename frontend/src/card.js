@@ -49,6 +49,8 @@ export class NibeDebugCard extends HTMLElement {
     if (!hass) return "no-hass";
     const entityId = this._resolveEntityId();
     const stateObj = entityId ? hass.states?.[entityId] : null;
+    const dhwBoostEid = stateObj?.attributes?.dhw_boost?.entity_id;
+    const dhwBoostState = dhwBoostEid ? hass.states?.[dhwBoostEid] : null;
     const companions = findCompanionEntities(hass, entityId);
     const compParts = Object.keys(companions)
       .sort()
@@ -66,6 +68,7 @@ export class NibeDebugCard extends HTMLElement {
       stateObj?.state || "",
       stateObj?.last_updated || "",
       stateObj?.attributes?.updated_at || "",
+      dhwBoostEid ? `${dhwBoostEid}:${dhwBoostState?.state || ""}:${dhwBoostState?.last_updated || ""}` : "",
       compParts,
     ].join("::");
   }
@@ -142,6 +145,23 @@ export class NibeDebugCard extends HTMLElement {
         } else if (action === "close-modal") {
           this._modalOpen = false;
           this.render();
+        } else if (action === "dhw-boost") {
+          const eid = el.getAttribute("data-entity");
+          const kind = el.getAttribute("data-kind");
+          const isActive = el.getAttribute("data-active") === "true";
+          if (eid && this._hass) {
+            if (kind === "water_heater") {
+              this._hass.callService("water_heater", "set_operation_mode", {
+                entity_id: eid,
+                operation_mode: isActive ? "heat_pump" : "high_demand",
+              });
+            } else {
+              this._hass.callService("select", "select_option", {
+                entity_id: eid,
+                option: isActive ? "NORMAL" : "LUXURY",
+              });
+            }
+          }
         }
       });
     });
@@ -256,10 +276,16 @@ export class NibeDebugCard extends HTMLElement {
 
     const buildKpiStrip = (compact) => `
       <div class="kpi-grid ${compact ? "compact" : ""}">
+        ${
+          compact
+            ? ""
+            : `
         <div ${tileAttrs("kpi", "cop_now")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
           <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtKpi(live.cop, 2)}</div>
         </div>
+        `
+        }
         <div ${tileAttrs("kpi", "cop_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
           <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtKpi(e24.cop_24h, 2)}</div>
@@ -279,20 +305,18 @@ export class NibeDebugCard extends HTMLElement {
             ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` → ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>`
             : ""}
         </div>
-        <div ${tileAttrs("kpi", "immersion_24h")}>
-          <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
-          <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
-        </div>
         ${
           compact
             ? ""
             : `
+        <div ${tileAttrs("kpi", "immersion_24h")}>
+          <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
+          <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
+        </div>
         <div ${tileAttrs("kpi", "delta_t")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
           <div class="kpi-val">${fmtKpi(live.delta_t, 1, "°C")}</div>
         </div>
-        `
-        }
         <div ${tileAttrs("kpi", "cost_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
@@ -303,10 +327,6 @@ export class NibeDebugCard extends HTMLElement {
             return parts.length ? `<div class="kpi-sub">${escapeHtml(parts.join(" · "))} kWh</div>` : "";
           })()}
         </div>
-        ${
-          compact
-            ? ""
-            : `
         <div ${tileAttrs("kpi", "score")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
           <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}<span class="kpi-unit">%</span></div>
@@ -315,6 +335,17 @@ export class NibeDebugCard extends HTMLElement {
         }
       </div>
     `;
+
+    const dhwBoost = attrs.dhw_boost || {};
+    const dhwBoostLiveState = dhwBoost.entity_id ? this._hass?.states?.[dhwBoost.entity_id] : null;
+    const dhwBoostActive = dhwBoost.kind === "water_heater"
+      ? String(dhwBoostLiveState?.state || dhwBoost.mode || "").toLowerCase() === "high_demand"
+      : dhwBoost.kind === "select"
+        ? String(dhwBoostLiveState?.state || dhwBoost.mode || "").toUpperCase() === "LUXURY"
+        : Boolean(dhwBoost.active);
+    const boostButtonHtml = dhwBoost.entity_id
+      ? `<button class="nd-btn lux ${dhwBoostActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhwBoost.entity_id)}" data-kind="${escapeHtml(dhwBoost.kind || "water_heater")}" data-active="${dhwBoostActive ? "true" : "false"}">${escapeHtml(dhwBoostActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>`
+      : "";
 
     const fullPanel = renderDiagnosticsPanel({
       attrs,
@@ -343,8 +374,8 @@ export class NibeDebugCard extends HTMLElement {
 
         ${
           isCompact
-            ? `<button class="nd-btn primary full-width" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>`
-            : fullPanel
+            ? `<div class="compact-actions">${boostButtonHtml}<button class="nd-btn primary ${boostButtonHtml ? "" : "full-width"}" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button></div>`
+            : `${boostButtonHtml ? `<div class="compact-actions" style="margin-bottom:12px;">${boostButtonHtml}</div>` : ""}${fullPanel}`
         }
       </ha-card>
       ${

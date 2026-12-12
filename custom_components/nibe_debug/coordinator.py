@@ -1049,6 +1049,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "calibration": calibration,
             "companion_entities": companions,
             "tile_entities": self._resolve_tile_entities(companions),
+            "dhw_boost": self._resolve_dhw_boost(),
             "optimizer": {
                 **self.settings,
                 "last_action": self._last_optimizer_action,
@@ -1100,6 +1101,49 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "score": companions.get("efficiency_score"),
         }
         return {k: str(v) for k, v in raw.items() if v}
+
+    def _resolve_dhw_boost(self) -> dict[str, Any]:
+        """Resolve native NIBE Temporary Lux / DHW boost entity (water_heater or comfort select)."""
+        wh_eid = self.config_data.get(CONF_WATER_HEATER_ENTITY)
+        if not wh_eid:
+            registry = er.async_get(self.hass)
+            target_entry_id = self.config_data.get(CONF_NIBE_ENTRY_ID) or (
+                self._discovery.nibe_entry_ids[0]
+                if self._discovery and self._discovery.nibe_entry_ids
+                else None
+            )
+            for item in registry.entities.values():
+                if item.disabled_by is not None or item.domain != "water_heater":
+                    continue
+                if target_entry_id and item.config_entry_id == target_entry_id:
+                    wh_eid = item.entity_id
+                    break
+                if item.platform == "nibe_heatpump":
+                    wh_eid = item.entity_id
+                    break
+
+        if wh_eid and (st := self.hass.states.get(wh_eid)) is not None:
+            op_list = [str(o).lower() for o in st.attributes.get("operation_list", [])]
+            mode_val = str(st.state)
+            if "high_demand" in op_list or mode_val.lower() in ("heat_pump", "high_demand"):
+                return {
+                    "entity_id": wh_eid,
+                    "kind": "water_heater",
+                    "active": mode_val.lower() == "high_demand",
+                    "mode": mode_val,
+                }
+
+        if self._discovery and (info := self._discovery.by_register.get(47041)) and not info.disabled:
+            st_sel = self.hass.states.get(info.entity_id)
+            mode_str = str(st_sel.state) if st_sel else ""
+            return {
+                "entity_id": info.entity_id,
+                "kind": "select",
+                "active": mode_str.upper() == "LUXURY",
+                "mode": mode_str,
+            }
+
+        return {}
 
     def _build_current_comparison_summary(
         self,

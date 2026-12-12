@@ -99,6 +99,9 @@ async def test_full_setup_entities_and_opt_in_optimizer(hass):
     assert summary.attributes["extra_metrics"]["dhw_share_pct"] == 20.0
     assert summary.attributes["energy_24h"]["cop_24h"] == 3.6
     assert summary.attributes["calibration"]["power_source"] == "eb101_current"
+    assert summary.attributes["dhw_boost"]["entity_id"] == sel_hw.entity_id
+    assert summary.attributes["dhw_boost"]["kind"] == "select"
+    assert summary.attributes["dhw_boost"]["active"] is True
 
     # Register mock number/select service handlers and toggle smart_optimizer ON
     number_calls = []

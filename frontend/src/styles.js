@@ -122,6 +122,9 @@ export const CARD_STYLES = `
     gap: 8px;
     margin-bottom: 14px;
   }
+  .kpi-grid.compact {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
   @container (min-width: 560px) {
     .kpi-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .kpi-grid.compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -248,6 +251,32 @@ export const CARD_STYLES = `
     justify-content: center;
     align-items: center;
     padding: 10px 14px;
+    font-size: 13px;
+    border-radius: 10px;
+  }
+  button.nd-btn.lux {
+    background: rgba(245, 158, 11, 0.16);
+    border-color: rgba(245, 158, 11, 0.45);
+    color: #fbbf24;
+  }
+  button.nd-btn.lux:hover { background: rgba(245, 158, 11, 0.28); }
+  button.nd-btn.lux.active {
+    background: rgba(245, 158, 11, 0.34);
+    border-color: #f59e0b;
+    color: #fef3c7;
+  }
+  .compact-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 4px;
+  }
+  .compact-actions .nd-btn {
+    flex: 1 1 150px;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 10px 12px;
     font-size: 13px;
     border-radius: 10px;
   }
