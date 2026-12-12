@@ -1,9 +1,11 @@
 /**
- * Dedicated Hot Water (DHW / CWU) micro-dashboard modal panel.
+ * Clean, daily-use Hot Water (DHW / CWU) micro-dashboard modal.
+ * Detailed tank charts and full 5-rule diagnostics live in diagnostics-panel.js.
  */
 
-import { renderDhwTankChart } from "./charts.js";
 import { escapeHtml, fmtNum } from "./utils.js";
+
+const HISTORY_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>`;
 
 export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
   const dp = tr.dhw_panel;
@@ -26,7 +28,6 @@ export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
 
   const targetLow = whAttrs.target_temp_low ?? dhw.target_temp_low ?? null;
   const targetHigh = whAttrs.target_temp_high ?? dhw.target_temp_high ?? null;
-
   const bt7Temp = live.bt7_hw_top ?? whAttrs.current_temperature ?? dhw.current_temperature ?? null;
   const bt6Temp = live.bt6_hw_load ?? null;
   const activeTemp = bt6Temp ?? bt7Temp;
@@ -38,15 +39,16 @@ export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
         ? String(comfortMode).toUpperCase() === "LUXURY"
         : Boolean(dhw.active);
 
-  const isHeatingDhw = live.mode === "dhw";
-  const statusBadgeClass = isLuxActive || isHeatingDhw ? "attention" : "optimal";
-  const statusBadgeLabel = isLuxActive
-    ? dp.status_lux
-    : isHeatingDhw
-      ? dp.status_heating
-      : dp.status_standby;
+  const historyEntity = dhw.bt7_entity_id || tiles.dhw || whEid || "";
+  const opModeRaw = String(whState?.state || dhw.water_heater_state || dhw.mode || "").toLowerCase();
+  const opModeLabel =
+    opModeRaw === "high_demand"
+      ? dp.mode_high_demand
+      : opModeRaw === "heat_pump"
+        ? dp.mode_heat_pump
+        : whState?.state || dhw.mode || "—";
 
-  // Scale 25 °C -> 65 °C for visual tank target gauge
+  // Visual target range gauge (25 °C -> 65 °C)
   const scaleMin = 25;
   const scaleSpan = 40;
   const toPct = (v) => Math.max(0, Math.min(100, ((Number(v) - scaleMin) / scaleSpan) * 100));
@@ -76,25 +78,22 @@ export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
         })()
       : "";
 
+  // Single concise pump-readiness / blocker validation summary
   const blockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
-  const blockersHtml = blockers.length
-    ? blockers
-        .map((b) => {
-          const label = lang === "pl" ? b.label_pl || b.label_en : b.label_en;
-          const detail = lang === "pl" ? b.detail_pl || b.detail_en : b.detail_en;
-          const st = b.status === "blocked" ? "blocked" : b.status === "warning" ? "warning" : "ok";
-          return `
-            <div class="blocker-row">
-              <span class="blocker-dot ${st}"></span>
-              <div class="blocker-text">
-                <div class="blocker-title">${escapeHtml(label)}</div>
-                <div class="blocker-detail">${escapeHtml(detail)}</div>
-              </div>
-            </div>
-          `;
-        })
-        .join("")
-    : `<div class="blocker-detail">${escapeHtml(dp.no_blockers_data)}</div>`;
+  const blockedItems = blockers.filter((b) => b.status === "blocked");
+  const immersionWarn = blockers.find((b) => b.id === "immersion_limit" && b.status === "warning");
+
+  let pillClass = "ok";
+  let pillText = dp.ready_ok;
+  if (blockedItems.length) {
+    pillClass = "blocked";
+    const first = blockedItems[0];
+    const reason = lang === "pl" ? first.detail_pl || first.label_pl : first.detail_en || first.label_en;
+    pillText = `${dp.blocked_prefix}: ${reason}`;
+  } else if (immersionWarn) {
+    pillClass = "warning";
+    pillText = dp.ready_compressor_only;
+  }
 
   const boostBtnHtml = dhw.entity_id
     ? `<button class="nd-btn lux full-width ${isLuxActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhw.entity_id)}" data-kind="${escapeHtml(dhw.kind || "water_heater")}" data-active="${isLuxActive ? "true" : "false"}">${escapeHtml(isLuxActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>`
@@ -103,78 +102,60 @@ export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
   const comfortPillsHtml =
     comfortEid && comfortOptions.length
       ? `
-        <div style="margin-top:10px;">
-          <div class="kpi-label" style="margin-bottom:6px;">${escapeHtml(dp.comfort_mode)}</div>
-          <div class="dhw-pills">
-            ${comfortOptions
-              .map((opt) => {
-                const isCur = String(opt).toUpperCase() === String(comfortMode).toUpperCase();
-                return `<button class="dhw-pill ${isCur ? "active" : ""}" data-action="dhw-comfort" data-entity="${escapeHtml(comfortEid)}" data-option="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`;
-              })
-              .join("")}
-          </div>
+        <div class="dhw-pills" style="margin-top:8px;">
+          ${comfortOptions
+            .map((opt) => {
+              const isCur = String(opt).toUpperCase() === String(comfortMode).toUpperCase();
+              return `<button class="dhw-pill ${isCur ? "active" : ""}" data-action="dhw-comfort" data-entity="${escapeHtml(comfortEid)}" data-option="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`;
+            })
+            .join("")}
         </div>
       `
       : "";
 
-  const historyButtons = [
-    dhw.bt7_entity_id || tiles.dhw ? { eid: dhw.bt7_entity_id || tiles.dhw, label: "BT7 HW Top" } : null,
-    dhw.bt6_entity_id ? { eid: dhw.bt6_entity_id, label: "BT6 HW Load" } : null,
-    whEid ? { eid: whEid, label: "Water Heater" } : null,
-  ]
-    .filter((b, i, arr) => b && b.eid && arr.findIndex((x) => x.eid === b.eid) === i)
-    .map((b) => `<button class="nd-btn" data-more-info="${escapeHtml(b.eid)}">${escapeHtml(b.label)}</button>`)
-    .join("");
+  const tempCardAttrs = historyEntity
+    ? `class="dhw-center clickable" data-more-info="${escapeHtml(historyEntity)}" title="${escapeHtml(dp.history_tooltip)}"`
+    : `class="dhw-center"`;
 
   return `
     <div class="modal-backdrop" data-action="close-dhw-modal">
       <div class="modal-card dhw-modal" onclick="event.stopPropagation()">
-        <div class="header">
+        <div class="header" style="margin-bottom:10px;">
           <div class="title-wrap">
             <div class="title">${escapeHtml(dp.title)}</div>
           </div>
-          <div class="btn-row" style="align-items:center;">
-            <span class="badge ${statusBadgeClass}">${escapeHtml(statusBadgeLabel)}</span>
-            <button class="nd-btn" data-action="close-dhw-modal">${escapeHtml(tr.controls.close)}</button>
+          <div class="btn-row" style="align-items:center;gap:6px;">
+            ${
+              historyEntity
+                ? `<button class="icon-btn" data-more-info="${escapeHtml(historyEntity)}" title="${escapeHtml(dp.history_tooltip)}" aria-label="${escapeHtml(dp.history_tooltip)}">${HISTORY_ICON}</button>`
+                : ""
+            }
+            <button class="icon-btn" data-action="close-dhw-modal" aria-label="${escapeHtml(tr.controls.close)}">✕</button>
           </div>
         </div>
 
-        <div class="chart-box dhw-hero">
-          <div class="dhw-hero-top">
-            <div>
-              <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
-              <div class="kpi-val" style="font-size:28px;">${fmtNum(bt7Temp, 1)}<span class="kpi-unit">°C</span></div>
-              ${bt6Temp != null ? `<div class="kpi-sub">BT6 Load: ${fmtNum(bt6Temp, 1, "°C")}</div>` : ""}
-            </div>
-            <div style="text-align:right;">
-              <div class="kpi-label">${escapeHtml(dp.expected_range)}</div>
-              <div class="kpi-val" style="font-size:20px;justify-content:flex-end;">
-                ${targetLow != null && targetHigh != null ? `${fmtNum(targetLow, 1)} – ${fmtNum(targetHigh, 1)}<span class="kpi-unit">°C</span>` : "—"}
-              </div>
-              <div class="kpi-sub">${escapeHtml(tr.modes[live.mode] || live.mode || "—")}</div>
-            </div>
+        <div class="chart-box">
+          <div ${tempCardAttrs}>
+            <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
+            <div class="dhw-temp-main">${fmtNum(bt7Temp, 1)}<span class="kpi-unit">°C</span></div>
+            <div class="kpi-sub">${escapeHtml(dp.history_hint)}</div>
           </div>
           ${rangeBarHtml}
-          <div style="margin-top:12px;">${boostBtnHtml}</div>
+        </div>
+
+        <div class="chart-box">
+          <div class="dhw-config-row">
+            <span>${escapeHtml(dp.mode_label)}: <strong>${escapeHtml(opModeLabel)}</strong></span>
+            ${comfortMode ? `<span>${escapeHtml(dp.comfort_short)}: <strong>${escapeHtml(comfortMode)}</strong></span>` : ""}
+          </div>
           ${comfortPillsHtml}
         </div>
 
-        <div class="section-title">${escapeHtml(dp.blockers_title)}</div>
-        <div class="chart-box blocker-list">
-          ${blockersHtml}
+        ${boostBtnHtml ? `<div style="margin-bottom:8px;">${boostBtnHtml}</div>` : ""}
+        <div class="dhw-status-pill ${pillClass}">
+          <span class="blocker-dot ${pillClass}" style="margin-top:0;"></span>
+          <span>${escapeHtml(pillText)}</span>
         </div>
-
-        <div class="section-title">${escapeHtml(dp.chart_title)}</div>
-        ${renderDhwTankChart(attrs.history_24h, targetLow, targetHigh, tr)}
-
-        ${
-          historyButtons
-            ? `
-          <div class="section-title">${escapeHtml(dp.ha_history)}</div>
-          <div class="btn-row">${historyButtons}</div>
-        `
-            : ""
-        }
       </div>
     </div>
   `;

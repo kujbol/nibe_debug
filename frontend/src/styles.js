@@ -458,14 +458,67 @@ export const CARD_STYLES = `
     padding: 18px;
   }
   .dhw-modal {
-    max-width: 620px;
+    max-width: 400px;
   }
-  .dhw-hero-top {
+  .dhw-center {
+    text-align: center;
+    padding: 8px 10px 6px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+  }
+  .dhw-temp-main {
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    margin: 4px 0 2px;
+  }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--nd-border);
+    background: var(--nd-surface);
+    color: var(--nd-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .icon-btn:hover {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: rgba(59, 130, 246, 0.5);
+  }
+  .dhw-config-row {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--nd-muted);
   }
+  .dhw-config-row strong {
+    color: var(--nd-text);
+  }
+  .dhw-status-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    border: 1px solid var(--nd-border);
+    background: var(--nd-surface);
+  }
+  .dhw-status-pill.ok { border-color: rgba(16, 185, 129, 0.4); color: var(--nd-accent); }
+  .dhw-status-pill.warning { border-color: rgba(245, 158, 11, 0.45); color: var(--nd-amber); }
+  .dhw-status-pill.blocked { border-color: rgba(239, 68, 68, 0.5); color: var(--nd-red); }
   .dhw-range-wrap {
     margin-top: 10px;
   }

@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.5.0";
+export const CARD_VERSION = "0.5.1";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -99,10 +99,20 @@ export const I18N = {
       dhw_boost_active: "Lux Boost Active (Stop)",
     },
     dhw_panel: {
-      title: "Hot Water Tank (DHW)",
-      current_top: "Current Top (BT7)",
-      expected_range: "Expected Range",
+      title: "Hot Water (DHW)",
+      current_top: "Current Temperature",
+      expected_range: "Target range",
       comfort_mode: "Comfort Mode (Reg 47041)",
+      comfort_short: "Profile",
+      mode_label: "Mode",
+      mode_heat_pump: "Heat pump",
+      mode_high_demand: "High demand (Lux)",
+      history_tooltip: "Open temperature history",
+      history_hint: "Tap to view temperature graph",
+      ready_ok: "Ready — not blocked by heat pump",
+      ready_compressor_only: "Ready — compressor only (immersion 0 kW)",
+      blocked_prefix: "Blocked",
+      debug_section_title: "Hot Water (DHW) Tank Diagnostics",
       blockers_title: "Heating Readiness & Blocking Rules",
       no_blockers_data: "Waiting for telemetry to check DHW rules.",
       chart_title: "Tank Temperature History (24h)",
@@ -234,10 +244,20 @@ export const I18N = {
       dhw_boost_active: "Grzanie CWU Lux (Wyłącz)",
     },
     dhw_panel: {
-      title: "Zasobnik Ciepłej Wody (CWU)",
-      current_top: "Aktualna temp. góra (BT7)",
-      expected_range: "Oczekiwany zakres",
+      title: "Ciepła woda (CWU)",
+      current_top: "Aktualna temperatura",
+      expected_range: "Zakres trybu",
       comfort_mode: "Tryb komfortu (Reg 47041)",
+      comfort_short: "Profil",
+      mode_label: "Tryb",
+      mode_heat_pump: "Pompa ciepła",
+      mode_high_demand: "Wysokie zapotrzebowanie (Lux)",
+      history_tooltip: "Otwórz wykres historii temperatury",
+      history_hint: "Kliknij, aby otworzyć wykres",
+      ready_ok: "Gotowe — brak blokad pompy",
+      ready_compressor_only: "Gotowe — tylko sprężarka (grzałka 0 kW)",
+      blocked_prefix: "Zablokowane",
+      debug_section_title: "Diagnostyka zasobnika CWU i blokad",
       blockers_title: "Gotowość grzania i sprawdzenie blokad",
       no_blockers_data: "Oczekiwanie na telemetrię do sprawdzenia reguł CWU.",
       chart_title: "Wykres temperatury zasobnika (24h)",

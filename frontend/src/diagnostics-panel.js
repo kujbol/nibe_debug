@@ -2,7 +2,7 @@
  * Diagnostics, recommendations, hardware health, and optimizer controls panel.
  */
 
-import { renderDiagnosticChart } from "./charts.js";
+import { renderDiagnosticChart, renderDhwTankChart } from "./charts.js";
 import { escapeHtml, fmtNum } from "./utils.js";
 
 export function renderDiagnosticsPanel({
@@ -27,6 +27,9 @@ export function renderDiagnosticsPanel({
   const comp = attrs.baseline_comparison || null;
   const savedBaselines = Array.isArray(attrs.saved_baselines) ? attrs.saved_baselines : [];
   const selectedBaselineId = attrs.selected_baseline_id || comp?.baseline_id || (savedBaselines[0]?.id ?? "");
+  const dhw = attrs.dhw_boost || {};
+  const dhwBlockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
+  const dp = tr.dhw_panel || {};
 
   const busHealthy = !ready.bus_saturated;
   const logSetCount = ready.log_set_enabled ?? 0;
@@ -253,6 +256,45 @@ export function renderDiagnosticsPanel({
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.g12w_cheap)}</div><div class="kpi-val">${fmtNum(extra.cheap_share_pct, 1, "%")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.cost_th)}</div><div class="kpi-val">${fmtNum(extra.cost_per_kwh_th, 2, "PLN")}</div></div>
     </div>
+
+    ${
+      dhwBlockers.length || dhw.target_temp_low != null
+        ? (() => {
+            const historyButtons = [
+              dhw.bt7_entity_id ? { eid: dhw.bt7_entity_id, label: "BT7 HW Top" } : null,
+              dhw.bt6_entity_id ? { eid: dhw.bt6_entity_id, label: "BT6 HW Load" } : null,
+              dhw.water_heater_entity_id ? { eid: dhw.water_heater_entity_id, label: "Water Heater" } : null,
+            ]
+              .filter((b, i, arr) => b && b.eid && arr.findIndex((x) => x.eid === b.eid) === i)
+              .map((b) => `<button class="nd-btn" data-more-info="${escapeHtml(b.eid)}">${escapeHtml(b.label)}</button>`)
+              .join("");
+
+            const blockersHtml = dhwBlockers
+              .map((b) => {
+                const label = lang === "pl" ? b.label_pl || b.label_en : b.label_en;
+                const detail = lang === "pl" ? b.detail_pl || b.detail_en : b.detail_en;
+                const st = b.status === "blocked" ? "blocked" : b.status === "warning" ? "warning" : "ok";
+                return `
+                  <div class="blocker-row">
+                    <span class="blocker-dot ${st}"></span>
+                    <div class="blocker-text">
+                      <div class="blocker-title">${escapeHtml(label)}</div>
+                      <div class="blocker-detail">${escapeHtml(detail)}</div>
+                    </div>
+                  </div>
+                `;
+              })
+              .join("");
+
+            return `
+              <div class="section-title">${escapeHtml(dp.debug_section_title || "Hot Water (DHW) Tank Diagnostics")}</div>
+              ${renderDhwTankChart(attrs.history_24h, dhw.target_temp_low, dhw.target_temp_high, tr)}
+              ${blockersHtml ? `<div class="chart-box blocker-list">${blockersHtml}</div>` : ""}
+              ${historyButtons ? `<div class="btn-row" style="margin-bottom:14px;">${historyButtons}</div>` : ""}
+            `;
+          })()
+        : ""
+    }
 
     <div class="section-title">${escapeHtml(tr.sections.optimizer)}</div>
     <div class="chart-box">

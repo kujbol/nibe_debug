@@ -349,18 +349,27 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.ok(compactHtml.includes('data-action="open-dhw-modal"'));
     assert.ok(compactHtml.includes("39–43 °C"));
 
-    // Open DHW micro-dashboard modal
+    // Open concise daily DHW micro-dashboard modal
     card._dhwModalOpen = true;
     card.render();
     const modalHtml = card.shadowRoot.innerHTML;
-    assert.ok(modalHtml.includes("Zasobnik Ciepłej Wody (CWU)"));
+    assert.ok(modalHtml.includes("Ciepła woda (CWU)"));
     assert.ok(modalHtml.includes("39.0 – 43.0"));
     assert.ok(modalHtml.includes("Szybkie grzanie CWU (Lux)"));
-    assert.ok(modalHtml.includes("Limit grzałki elektrycznej (47212)"));
+    assert.ok(modalHtml.includes("Gotowe — tylko sprężarka (grzałka 0 kW)"));
     assert.ok(modalHtml.includes("dhw-range-band"));
-    assert.ok(modalHtml.includes("<svg"));
     assert.ok(modalHtml.includes('data-more-info="sensor.bt7_hw_top_40013"'));
-    assert.ok(modalHtml.includes('data-more-info="sensor.bt6_hw_load_40014"'));
+    // Detailed 5-rule breakdown & DHW chart are NOT shown in compact daily popup
+    assert.ok(!modalHtml.includes("Diagnostyka zasobnika CWU i blokad"));
+    assert.ok(!modalHtml.includes("Ustawiono 0 kW — tylko sprężarka"));
+
+    // Expanded/full diagnostics console includes full DHW debugging chart + blockers
+    card.setConfig({ layout: "expanded" });
+    const expandedHtml = card.shadowRoot.innerHTML;
+    assert.ok(expandedHtml.includes("Diagnostyka zasobnika CWU i blokad"));
+    assert.ok(expandedHtml.includes("Ustawiono 0 kW — tylko sprężarka"));
+    assert.ok(expandedHtml.includes("Zakres docelowy"));
+    assert.ok(expandedHtml.includes('data-more-info="sensor.bt6_hw_load_40014"'));
 
     handlers.boost({ stopPropagation: () => {} });
     assert.strictEqual(serviceCalls.length, 1);

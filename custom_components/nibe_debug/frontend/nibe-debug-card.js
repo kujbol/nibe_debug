@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.5.0";
+var CARD_VERSION = "0.5.1";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -93,10 +93,20 @@ var I18N = {
       dhw_boost_active: "Lux Boost Active (Stop)"
     },
     dhw_panel: {
-      title: "Hot Water Tank (DHW)",
-      current_top: "Current Top (BT7)",
-      expected_range: "Expected Range",
+      title: "Hot Water (DHW)",
+      current_top: "Current Temperature",
+      expected_range: "Target range",
       comfort_mode: "Comfort Mode (Reg 47041)",
+      comfort_short: "Profile",
+      mode_label: "Mode",
+      mode_heat_pump: "Heat pump",
+      mode_high_demand: "High demand (Lux)",
+      history_tooltip: "Open temperature history",
+      history_hint: "Tap to view temperature graph",
+      ready_ok: "Ready \u2014 not blocked by heat pump",
+      ready_compressor_only: "Ready \u2014 compressor only (immersion 0 kW)",
+      blocked_prefix: "Blocked",
+      debug_section_title: "Hot Water (DHW) Tank Diagnostics",
       blockers_title: "Heating Readiness & Blocking Rules",
       no_blockers_data: "Waiting for telemetry to check DHW rules.",
       chart_title: "Tank Temperature History (24h)",
@@ -228,10 +238,20 @@ var I18N = {
       dhw_boost_active: "Grzanie CWU Lux (Wy\u0142\u0105cz)"
     },
     dhw_panel: {
-      title: "Zasobnik Ciep\u0142ej Wody (CWU)",
-      current_top: "Aktualna temp. g\xF3ra (BT7)",
-      expected_range: "Oczekiwany zakres",
+      title: "Ciep\u0142a woda (CWU)",
+      current_top: "Aktualna temperatura",
+      expected_range: "Zakres trybu",
       comfort_mode: "Tryb komfortu (Reg 47041)",
+      comfort_short: "Profil",
+      mode_label: "Tryb",
+      mode_heat_pump: "Pompa ciep\u0142a",
+      mode_high_demand: "Wysokie zapotrzebowanie (Lux)",
+      history_tooltip: "Otw\xF3rz wykres historii temperatury",
+      history_hint: "Kliknij, aby otworzy\u0107 wykres",
+      ready_ok: "Gotowe \u2014 brak blokad pompy",
+      ready_compressor_only: "Gotowe \u2014 tylko spr\u0119\u017Carka (grza\u0142ka 0 kW)",
+      blocked_prefix: "Zablokowane",
+      debug_section_title: "Diagnostyka zasobnika CWU i blokad",
       blockers_title: "Gotowo\u015B\u0107 grzania i sprawdzenie blokad",
       no_blockers_data: "Oczekiwanie na telemetri\u0119 do sprawdzenia regu\u0142 CWU.",
       chart_title: "Wykres temperatury zasobnika (24h)",
@@ -359,6 +379,114 @@ function downloadLogSetFile(content) {
   document.body.removeChild(a);
   URL.revokeObjectURL(url);
   return true;
+}
+
+// frontend/src/dhw-panel.js
+var HISTORY_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>`;
+function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
+  const dp = tr.dhw_panel;
+  const live = attrs.live || {};
+  const dhw = attrs.dhw_boost || {};
+  const tiles = attrs.tile_entities || {};
+  const whEid = dhw.water_heater_entity_id || (dhw.kind === "water_heater" ? dhw.entity_id : null);
+  const whState = whEid ? hass?.states?.[whEid] : null;
+  const whAttrs = whState?.attributes || {};
+  const comfortEid = dhw.comfort_select_entity_id || (dhw.kind === "select" ? dhw.entity_id : null);
+  const comfortState = comfortEid ? hass?.states?.[comfortEid] : null;
+  const comfortMode = comfortState?.state ?? dhw.comfort_mode ?? "";
+  const comfortOptions = Array.isArray(comfortState?.attributes?.options) ? comfortState.attributes.options : Array.isArray(dhw.comfort_options) ? dhw.comfort_options : [];
+  const targetLow = whAttrs.target_temp_low ?? dhw.target_temp_low ?? null;
+  const targetHigh = whAttrs.target_temp_high ?? dhw.target_temp_high ?? null;
+  const bt7Temp = live.bt7_hw_top ?? whAttrs.current_temperature ?? dhw.current_temperature ?? null;
+  const bt6Temp = live.bt6_hw_load ?? null;
+  const activeTemp = bt6Temp ?? bt7Temp;
+  const isLuxActive = dhw.kind === "water_heater" ? String(whState?.state || dhw.mode || "").toLowerCase() === "high_demand" : dhw.kind === "select" ? String(comfortMode).toUpperCase() === "LUXURY" : Boolean(dhw.active);
+  const historyEntity = dhw.bt7_entity_id || tiles.dhw || whEid || "";
+  const opModeRaw = String(whState?.state || dhw.water_heater_state || dhw.mode || "").toLowerCase();
+  const opModeLabel = opModeRaw === "high_demand" ? dp.mode_high_demand : opModeRaw === "heat_pump" ? dp.mode_heat_pump : whState?.state || dhw.mode || "\u2014";
+  const scaleMin = 25;
+  const scaleSpan = 40;
+  const toPct = (v) => Math.max(0, Math.min(100, (Number(v) - scaleMin) / scaleSpan * 100));
+  const rangeBarHtml = targetLow != null && targetHigh != null ? (() => {
+    const leftPct = toPct(Math.min(targetLow, targetHigh));
+    const rightPct = toPct(Math.max(targetLow, targetHigh));
+    const markerHtml = activeTemp != null ? `<div class="dhw-range-marker" style="left:${toPct(activeTemp).toFixed(1)}%"></div>` : "";
+    return `
+            <div class="dhw-range-wrap">
+              <div class="dhw-range-bar">
+                <div class="dhw-range-band" style="left:${leftPct.toFixed(1)}%;width:${Math.max(3, rightPct - leftPct).toFixed(1)}%"></div>
+                ${markerHtml}
+              </div>
+              <div class="dhw-range-labels">
+                <span>${scaleMin}\xB0C</span>
+                <span>${escapeHtml(dp.expected_range)}: <strong>${fmtNum(targetLow, 1)} \u2013 ${fmtNum(targetHigh, 1)} \xB0C</strong></span>
+                <span>65\xB0C</span>
+              </div>
+            </div>
+          `;
+  })() : "";
+  const blockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
+  const blockedItems = blockers.filter((b) => b.status === "blocked");
+  const immersionWarn = blockers.find((b) => b.id === "immersion_limit" && b.status === "warning");
+  let pillClass = "ok";
+  let pillText = dp.ready_ok;
+  if (blockedItems.length) {
+    pillClass = "blocked";
+    const first = blockedItems[0];
+    const reason = lang === "pl" ? first.detail_pl || first.label_pl : first.detail_en || first.label_en;
+    pillText = `${dp.blocked_prefix}: ${reason}`;
+  } else if (immersionWarn) {
+    pillClass = "warning";
+    pillText = dp.ready_compressor_only;
+  }
+  const boostBtnHtml = dhw.entity_id ? `<button class="nd-btn lux full-width ${isLuxActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhw.entity_id)}" data-kind="${escapeHtml(dhw.kind || "water_heater")}" data-active="${isLuxActive ? "true" : "false"}">${escapeHtml(isLuxActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>` : "";
+  const comfortPillsHtml = comfortEid && comfortOptions.length ? `
+        <div class="dhw-pills" style="margin-top:8px;">
+          ${comfortOptions.map((opt) => {
+    const isCur = String(opt).toUpperCase() === String(comfortMode).toUpperCase();
+    return `<button class="dhw-pill ${isCur ? "active" : ""}" data-action="dhw-comfort" data-entity="${escapeHtml(comfortEid)}" data-option="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`;
+  }).join("")}
+        </div>
+      ` : "";
+  const tempCardAttrs = historyEntity ? `class="dhw-center clickable" data-more-info="${escapeHtml(historyEntity)}" title="${escapeHtml(dp.history_tooltip)}"` : `class="dhw-center"`;
+  return `
+    <div class="modal-backdrop" data-action="close-dhw-modal">
+      <div class="modal-card dhw-modal" onclick="event.stopPropagation()">
+        <div class="header" style="margin-bottom:10px;">
+          <div class="title-wrap">
+            <div class="title">${escapeHtml(dp.title)}</div>
+          </div>
+          <div class="btn-row" style="align-items:center;gap:6px;">
+            ${historyEntity ? `<button class="icon-btn" data-more-info="${escapeHtml(historyEntity)}" title="${escapeHtml(dp.history_tooltip)}" aria-label="${escapeHtml(dp.history_tooltip)}">${HISTORY_ICON}</button>` : ""}
+            <button class="icon-btn" data-action="close-dhw-modal" aria-label="${escapeHtml(tr.controls.close)}">\u2715</button>
+          </div>
+        </div>
+
+        <div class="chart-box">
+          <div ${tempCardAttrs}>
+            <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
+            <div class="dhw-temp-main">${fmtNum(bt7Temp, 1)}<span class="kpi-unit">\xB0C</span></div>
+            <div class="kpi-sub">${escapeHtml(dp.history_hint)}</div>
+          </div>
+          ${rangeBarHtml}
+        </div>
+
+        <div class="chart-box">
+          <div class="dhw-config-row">
+            <span>${escapeHtml(dp.mode_label)}: <strong>${escapeHtml(opModeLabel)}</strong></span>
+            ${comfortMode ? `<span>${escapeHtml(dp.comfort_short)}: <strong>${escapeHtml(comfortMode)}</strong></span>` : ""}
+          </div>
+          ${comfortPillsHtml}
+        </div>
+
+        ${boostBtnHtml ? `<div style="margin-bottom:8px;">${boostBtnHtml}</div>` : ""}
+        <div class="dhw-status-pill ${pillClass}">
+          <span class="blocker-dot ${pillClass}" style="margin-top:0;"></span>
+          <span>${escapeHtml(pillText)}</span>
+        </div>
+      </div>
+    </div>
+  `;
 }
 
 // frontend/src/charts.js
@@ -593,131 +721,6 @@ function renderDhwTankChart(history, targetLow, targetHigh, tr) {
   `;
 }
 
-// frontend/src/dhw-panel.js
-function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
-  const dp = tr.dhw_panel;
-  const live = attrs.live || {};
-  const dhw = attrs.dhw_boost || {};
-  const tiles = attrs.tile_entities || {};
-  const whEid = dhw.water_heater_entity_id || (dhw.kind === "water_heater" ? dhw.entity_id : null);
-  const whState = whEid ? hass?.states?.[whEid] : null;
-  const whAttrs = whState?.attributes || {};
-  const comfortEid = dhw.comfort_select_entity_id || (dhw.kind === "select" ? dhw.entity_id : null);
-  const comfortState = comfortEid ? hass?.states?.[comfortEid] : null;
-  const comfortMode = comfortState?.state ?? dhw.comfort_mode ?? "";
-  const comfortOptions = Array.isArray(comfortState?.attributes?.options) ? comfortState.attributes.options : Array.isArray(dhw.comfort_options) ? dhw.comfort_options : [];
-  const targetLow = whAttrs.target_temp_low ?? dhw.target_temp_low ?? null;
-  const targetHigh = whAttrs.target_temp_high ?? dhw.target_temp_high ?? null;
-  const bt7Temp = live.bt7_hw_top ?? whAttrs.current_temperature ?? dhw.current_temperature ?? null;
-  const bt6Temp = live.bt6_hw_load ?? null;
-  const activeTemp = bt6Temp ?? bt7Temp;
-  const isLuxActive = dhw.kind === "water_heater" ? String(whState?.state || dhw.mode || "").toLowerCase() === "high_demand" : dhw.kind === "select" ? String(comfortMode).toUpperCase() === "LUXURY" : Boolean(dhw.active);
-  const isHeatingDhw = live.mode === "dhw";
-  const statusBadgeClass = isLuxActive || isHeatingDhw ? "attention" : "optimal";
-  const statusBadgeLabel = isLuxActive ? dp.status_lux : isHeatingDhw ? dp.status_heating : dp.status_standby;
-  const scaleMin = 25;
-  const scaleSpan = 40;
-  const toPct = (v) => Math.max(0, Math.min(100, (Number(v) - scaleMin) / scaleSpan * 100));
-  const rangeBarHtml = targetLow != null && targetHigh != null ? (() => {
-    const leftPct = toPct(Math.min(targetLow, targetHigh));
-    const rightPct = toPct(Math.max(targetLow, targetHigh));
-    const markerHtml = activeTemp != null ? `<div class="dhw-range-marker" style="left:${toPct(activeTemp).toFixed(1)}%"></div>` : "";
-    return `
-            <div class="dhw-range-wrap">
-              <div class="dhw-range-bar">
-                <div class="dhw-range-band" style="left:${leftPct.toFixed(1)}%;width:${Math.max(3, rightPct - leftPct).toFixed(1)}%"></div>
-                ${markerHtml}
-              </div>
-              <div class="dhw-range-labels">
-                <span>${scaleMin}\xB0C</span>
-                <span>${escapeHtml(dp.expected_range)}: <strong>${fmtNum(targetLow, 1)} \u2013 ${fmtNum(targetHigh, 1)} \xB0C</strong></span>
-                <span>65\xB0C</span>
-              </div>
-            </div>
-          `;
-  })() : "";
-  const blockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
-  const blockersHtml = blockers.length ? blockers.map((b) => {
-    const label = lang === "pl" ? b.label_pl || b.label_en : b.label_en;
-    const detail = lang === "pl" ? b.detail_pl || b.detail_en : b.detail_en;
-    const st = b.status === "blocked" ? "blocked" : b.status === "warning" ? "warning" : "ok";
-    return `
-            <div class="blocker-row">
-              <span class="blocker-dot ${st}"></span>
-              <div class="blocker-text">
-                <div class="blocker-title">${escapeHtml(label)}</div>
-                <div class="blocker-detail">${escapeHtml(detail)}</div>
-              </div>
-            </div>
-          `;
-  }).join("") : `<div class="blocker-detail">${escapeHtml(dp.no_blockers_data)}</div>`;
-  const boostBtnHtml = dhw.entity_id ? `<button class="nd-btn lux full-width ${isLuxActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhw.entity_id)}" data-kind="${escapeHtml(dhw.kind || "water_heater")}" data-active="${isLuxActive ? "true" : "false"}">${escapeHtml(isLuxActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>` : "";
-  const comfortPillsHtml = comfortEid && comfortOptions.length ? `
-        <div style="margin-top:10px;">
-          <div class="kpi-label" style="margin-bottom:6px;">${escapeHtml(dp.comfort_mode)}</div>
-          <div class="dhw-pills">
-            ${comfortOptions.map((opt) => {
-    const isCur = String(opt).toUpperCase() === String(comfortMode).toUpperCase();
-    return `<button class="dhw-pill ${isCur ? "active" : ""}" data-action="dhw-comfort" data-entity="${escapeHtml(comfortEid)}" data-option="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`;
-  }).join("")}
-          </div>
-        </div>
-      ` : "";
-  const historyButtons = [
-    dhw.bt7_entity_id || tiles.dhw ? { eid: dhw.bt7_entity_id || tiles.dhw, label: "BT7 HW Top" } : null,
-    dhw.bt6_entity_id ? { eid: dhw.bt6_entity_id, label: "BT6 HW Load" } : null,
-    whEid ? { eid: whEid, label: "Water Heater" } : null
-  ].filter((b, i, arr) => b && b.eid && arr.findIndex((x) => x.eid === b.eid) === i).map((b) => `<button class="nd-btn" data-more-info="${escapeHtml(b.eid)}">${escapeHtml(b.label)}</button>`).join("");
-  return `
-    <div class="modal-backdrop" data-action="close-dhw-modal">
-      <div class="modal-card dhw-modal" onclick="event.stopPropagation()">
-        <div class="header">
-          <div class="title-wrap">
-            <div class="title">${escapeHtml(dp.title)}</div>
-          </div>
-          <div class="btn-row" style="align-items:center;">
-            <span class="badge ${statusBadgeClass}">${escapeHtml(statusBadgeLabel)}</span>
-            <button class="nd-btn" data-action="close-dhw-modal">${escapeHtml(tr.controls.close)}</button>
-          </div>
-        </div>
-
-        <div class="chart-box dhw-hero">
-          <div class="dhw-hero-top">
-            <div>
-              <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
-              <div class="kpi-val" style="font-size:28px;">${fmtNum(bt7Temp, 1)}<span class="kpi-unit">\xB0C</span></div>
-              ${bt6Temp != null ? `<div class="kpi-sub">BT6 Load: ${fmtNum(bt6Temp, 1, "\xB0C")}</div>` : ""}
-            </div>
-            <div style="text-align:right;">
-              <div class="kpi-label">${escapeHtml(dp.expected_range)}</div>
-              <div class="kpi-val" style="font-size:20px;justify-content:flex-end;">
-                ${targetLow != null && targetHigh != null ? `${fmtNum(targetLow, 1)} \u2013 ${fmtNum(targetHigh, 1)}<span class="kpi-unit">\xB0C</span>` : "\u2014"}
-              </div>
-              <div class="kpi-sub">${escapeHtml(tr.modes[live.mode] || live.mode || "\u2014")}</div>
-            </div>
-          </div>
-          ${rangeBarHtml}
-          <div style="margin-top:12px;">${boostBtnHtml}</div>
-          ${comfortPillsHtml}
-        </div>
-
-        <div class="section-title">${escapeHtml(dp.blockers_title)}</div>
-        <div class="chart-box blocker-list">
-          ${blockersHtml}
-        </div>
-
-        <div class="section-title">${escapeHtml(dp.chart_title)}</div>
-        ${renderDhwTankChart(attrs.history_24h, targetLow, targetHigh, tr)}
-
-        ${historyButtons ? `
-          <div class="section-title">${escapeHtml(dp.ha_history)}</div>
-          <div class="btn-row">${historyButtons}</div>
-        ` : ""}
-      </div>
-    </div>
-  `;
-}
-
 // frontend/src/diagnostics-panel.js
 function renderDiagnosticsPanel({
   attrs,
@@ -739,6 +742,9 @@ function renderDiagnosticsPanel({
   const comp = attrs.baseline_comparison || null;
   const savedBaselines = Array.isArray(attrs.saved_baselines) ? attrs.saved_baselines : [];
   const selectedBaselineId = attrs.selected_baseline_id || comp?.baseline_id || (savedBaselines[0]?.id ?? "");
+  const dhw = attrs.dhw_boost || {};
+  const dhwBlockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
+  const dp = tr.dhw_panel || {};
   const busHealthy = !ready.bus_saturated;
   const logSetCount = ready.log_set_enabled ?? 0;
   const logSetTotal = ready.log_set_total ?? 20;
@@ -905,6 +911,34 @@ function renderDiagnosticsPanel({
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.g12w_cheap)}</div><div class="kpi-val">${fmtNum(extra.cheap_share_pct, 1, "%")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.cost_th)}</div><div class="kpi-val">${fmtNum(extra.cost_per_kwh_th, 2, "PLN")}</div></div>
     </div>
+
+    ${dhwBlockers.length || dhw.target_temp_low != null ? (() => {
+    const historyButtons = [
+      dhw.bt7_entity_id ? { eid: dhw.bt7_entity_id, label: "BT7 HW Top" } : null,
+      dhw.bt6_entity_id ? { eid: dhw.bt6_entity_id, label: "BT6 HW Load" } : null,
+      dhw.water_heater_entity_id ? { eid: dhw.water_heater_entity_id, label: "Water Heater" } : null
+    ].filter((b, i, arr) => b && b.eid && arr.findIndex((x) => x.eid === b.eid) === i).map((b) => `<button class="nd-btn" data-more-info="${escapeHtml(b.eid)}">${escapeHtml(b.label)}</button>`).join("");
+    const blockersHtml = dhwBlockers.map((b) => {
+      const label = lang === "pl" ? b.label_pl || b.label_en : b.label_en;
+      const detail = lang === "pl" ? b.detail_pl || b.detail_en : b.detail_en;
+      const st = b.status === "blocked" ? "blocked" : b.status === "warning" ? "warning" : "ok";
+      return `
+                  <div class="blocker-row">
+                    <span class="blocker-dot ${st}"></span>
+                    <div class="blocker-text">
+                      <div class="blocker-title">${escapeHtml(label)}</div>
+                      <div class="blocker-detail">${escapeHtml(detail)}</div>
+                    </div>
+                  </div>
+                `;
+    }).join("");
+    return `
+              <div class="section-title">${escapeHtml(dp.debug_section_title || "Hot Water (DHW) Tank Diagnostics")}</div>
+              ${renderDhwTankChart(attrs.history_24h, dhw.target_temp_low, dhw.target_temp_high, tr)}
+              ${blockersHtml ? `<div class="chart-box blocker-list">${blockersHtml}</div>` : ""}
+              ${historyButtons ? `<div class="btn-row" style="margin-bottom:14px;">${historyButtons}</div>` : ""}
+            `;
+  })() : ""}
 
     <div class="section-title">${escapeHtml(tr.sections.optimizer)}</div>
     <div class="chart-box">
@@ -1375,14 +1409,67 @@ var CARD_STYLES = `
     padding: 18px;
   }
   .dhw-modal {
-    max-width: 620px;
+    max-width: 400px;
   }
-  .dhw-hero-top {
+  .dhw-center {
+    text-align: center;
+    padding: 8px 10px 6px;
+    border-radius: 10px;
+    border: 1px solid transparent;
+  }
+  .dhw-temp-main {
+    font-size: 36px;
+    font-weight: 700;
+    line-height: 1.15;
+    font-variant-numeric: tabular-nums;
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    margin: 4px 0 2px;
+  }
+  .icon-btn {
+    width: 32px;
+    height: 32px;
+    border-radius: 8px;
+    border: 1px solid var(--nd-border);
+    background: var(--nd-surface);
+    color: var(--nd-text);
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    cursor: pointer;
+    font-size: 14px;
+    font-weight: 600;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  .icon-btn:hover {
+    background: rgba(59, 130, 246, 0.22);
+    border-color: rgba(59, 130, 246, 0.5);
+  }
+  .dhw-config-row {
     display: flex;
     justify-content: space-between;
-    align-items: flex-start;
-    gap: 12px;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--nd-muted);
   }
+  .dhw-config-row strong {
+    color: var(--nd-text);
+  }
+  .dhw-status-pill {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 10px;
+    border-radius: 10px;
+    font-size: 12px;
+    border: 1px solid var(--nd-border);
+    background: var(--nd-surface);
+  }
+  .dhw-status-pill.ok { border-color: rgba(16, 185, 129, 0.4); color: var(--nd-accent); }
+  .dhw-status-pill.warning { border-color: rgba(245, 158, 11, 0.45); color: var(--nd-amber); }
+  .dhw-status-pill.blocked { border-color: rgba(239, 68, 68, 0.5); color: var(--nd-red); }
   .dhw-range-wrap {
     margin-top: 10px;
   }
