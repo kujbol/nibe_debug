@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.3.8";
+var CARD_VERSION = "0.3.9";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -1072,6 +1072,7 @@ var NibeDebugCard = class extends HTMLElement {
     this._config = { layout: "expanded" };
     this._activeTab = "temps";
     this._modalOpen = false;
+    this._lastRenderSig = null;
   }
   static getConfigElement() {
     return document.createElement("nibe-debug-card-editor");
@@ -1085,12 +1086,41 @@ var NibeDebugCard = class extends HTMLElement {
       entity: config?.entity || void 0,
       layout: config?.layout || "expanded"
     };
+    this._lastRenderSig = null;
     if (this._hass) {
       this.render();
     }
   }
+  _computeRenderSignature(hass) {
+    if (!hass) return "no-hass";
+    const entityId = this._resolveEntityId();
+    const stateObj = entityId ? hass.states?.[entityId] : null;
+    const companions = findCompanionEntities(hass, entityId);
+    const compParts = Object.keys(companions).sort().map((k) => {
+      const c = companions[k];
+      return c ? `${k}:${c.state}:${c.last_updated || ""}` : `${k}:null`;
+    }).join("|");
+    return [
+      getLang(hass),
+      this._config?.layout || "expanded",
+      this._activeTab,
+      this._modalOpen ? "1" : "0",
+      entityId || "",
+      stateObj?.state || "",
+      stateObj?.last_updated || "",
+      stateObj?.attributes?.updated_at || "",
+      compParts
+    ].join("::");
+  }
   set hass(hass) {
     this._hass = hass;
+    if (this.shadowRoot?.activeElement?.tagName === "INPUT") {
+      return;
+    }
+    const sig = this._computeRenderSignature(hass);
+    if (sig === this._lastRenderSig) {
+      return;
+    }
     this.render();
   }
   getCardSize() {
@@ -1182,6 +1212,8 @@ var NibeDebugCard = class extends HTMLElement {
   }
   render() {
     if (!this.shadowRoot) return;
+    const prevModalScroll = this.shadowRoot.querySelector?.(".modal-card")?.scrollTop || 0;
+    this._lastRenderSig = this._computeRenderSignature(this._hass);
     const lang = getLang(this._hass);
     const tr = t(lang);
     const entityId = this._resolveEntityId();
@@ -1336,6 +1368,10 @@ var NibeDebugCard = class extends HTMLElement {
       ` : ""}
     `;
     this._bindEvents(attrs);
+    const modalEl = this.shadowRoot.querySelector?.(".modal-card");
+    if (modalEl && prevModalScroll > 0) {
+      modalEl.scrollTop = prevModalScroll;
+    }
   }
 };
 

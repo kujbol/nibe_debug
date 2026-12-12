@@ -167,4 +167,61 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.strictEqual(dispatched[0].type, "hass-more-info");
     assert.strictEqual(dispatched[0].detail.entityId, "climate.vvm320_climate_system_s1");
   });
+
+  it("skips re-render on unrelated hass updates and preserves modal scrollTop", () => {
+    const card = new NibeDebugCard();
+    let renderCount = 0;
+    const origRender = card.render.bind(card);
+    card.render = () => {
+      renderCount += 1;
+      origRender();
+    };
+    const modalEl = { scrollTop: 320 };
+    card.shadowRoot.querySelector = (sel) => (sel === ".modal-card" ? modalEl : null);
+
+    card.setConfig({ layout: "expanded" });
+    card.hass = {
+      language: "pl",
+      states: {
+        "sensor.nibe_diagnostic_summary": {
+          entity_id: "sensor.nibe_diagnostic_summary",
+          state: "optimal",
+          last_updated: "2026-12-12T20:10:00Z",
+          attributes: { updated_at: "2026-12-12T20:10:00+01:00", live: {}, energy_24h: {} },
+        },
+        "sensor.unrelated_clock": { state: "20:10:00", last_updated: "2026-12-12T20:10:00Z" },
+      },
+    };
+    assert.strictEqual(renderCount, 1);
+
+    // Unrelated entity changes -> render skipped!
+    card.hass = {
+      language: "pl",
+      states: {
+        "sensor.nibe_diagnostic_summary": {
+          entity_id: "sensor.nibe_diagnostic_summary",
+          state: "optimal",
+          last_updated: "2026-12-12T20:10:00Z",
+          attributes: { updated_at: "2026-12-12T20:10:00+01:00", live: {}, energy_24h: {} },
+        },
+        "sensor.unrelated_clock": { state: "20:10:01", last_updated: "2026-12-12T20:10:01Z" },
+      },
+    };
+    assert.strictEqual(renderCount, 1);
+
+    // Relevant summary entity updates -> renders and restores modalEl.scrollTop
+    card.hass = {
+      language: "pl",
+      states: {
+        "sensor.nibe_diagnostic_summary": {
+          entity_id: "sensor.nibe_diagnostic_summary",
+          state: "optimal",
+          last_updated: "2026-12-12T20:10:30Z",
+          attributes: { updated_at: "2026-12-12T20:10:30+01:00", live: {}, energy_24h: {} },
+        },
+      },
+    };
+    assert.strictEqual(renderCount, 2);
+    assert.strictEqual(modalEl.scrollTop, 320);
+  });
 });

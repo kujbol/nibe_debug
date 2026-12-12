@@ -22,6 +22,7 @@ export class NibeDebugCard extends HTMLElement {
     this._config = { layout: "expanded" };
     this._activeTab = "temps";
     this._modalOpen = false;
+    this._lastRenderSig = null;
   }
 
   static getConfigElement() {
@@ -38,13 +39,46 @@ export class NibeDebugCard extends HTMLElement {
       entity: config?.entity || undefined,
       layout: config?.layout || "expanded",
     };
+    this._lastRenderSig = null;
     if (this._hass) {
       this.render();
     }
   }
 
+  _computeRenderSignature(hass) {
+    if (!hass) return "no-hass";
+    const entityId = this._resolveEntityId();
+    const stateObj = entityId ? hass.states?.[entityId] : null;
+    const companions = findCompanionEntities(hass, entityId);
+    const compParts = Object.keys(companions)
+      .sort()
+      .map((k) => {
+        const c = companions[k];
+        return c ? `${k}:${c.state}:${c.last_updated || ""}` : `${k}:null`;
+      })
+      .join("|");
+    return [
+      getLang(hass),
+      this._config?.layout || "expanded",
+      this._activeTab,
+      this._modalOpen ? "1" : "0",
+      entityId || "",
+      stateObj?.state || "",
+      stateObj?.last_updated || "",
+      stateObj?.attributes?.updated_at || "",
+      compParts,
+    ].join("::");
+  }
+
   set hass(hass) {
     this._hass = hass;
+    if (this.shadowRoot?.activeElement?.tagName === "INPUT") {
+      return;
+    }
+    const sig = this._computeRenderSignature(hass);
+    if (sig === this._lastRenderSig) {
+      return;
+    }
     this.render();
   }
 
@@ -144,6 +178,8 @@ export class NibeDebugCard extends HTMLElement {
 
   render() {
     if (!this.shadowRoot) return;
+    const prevModalScroll = this.shadowRoot.querySelector?.(".modal-card")?.scrollTop || 0;
+    this._lastRenderSig = this._computeRenderSignature(this._hass);
     const lang = getLang(this._hass);
     const tr = t(lang);
     const entityId = this._resolveEntityId();
@@ -331,5 +367,9 @@ export class NibeDebugCard extends HTMLElement {
     `;
 
     this._bindEvents(attrs);
+    const modalEl = this.shadowRoot.querySelector?.(".modal-card");
+    if (modalEl && prevModalScroll > 0) {
+      modalEl.scrollTop = prevModalScroll;
+    }
   }
 }
