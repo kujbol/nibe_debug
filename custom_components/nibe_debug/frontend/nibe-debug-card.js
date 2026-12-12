@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.3.7";
+var CARD_VERSION = "0.3.8";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -29,6 +29,7 @@ var I18N = {
     },
     tabs: {
       temps: "Temps & Cycles",
+      home_dhw: "Home & DHW",
       cop_energy: "COP & Energy",
       brain: "DM & Compressor Hz"
     },
@@ -136,6 +137,7 @@ var I18N = {
     },
     tabs: {
       temps: "Temperatury i Cykle",
+      home_dhw: "Dom i CWU",
       cop_energy: "COP i Energia kWh",
       brain: "Stopniominuty i Hz"
     },
@@ -404,6 +406,38 @@ function renderDiagnosticChart(history, tab, tr) {
       </div>
     `;
   }
+  if (tab === "home_dhw") {
+    const allT2 = [];
+    pts.forEach((p) => {
+      [p.room, p.bt7, p.bt6, p.bt1].forEach((v) => {
+        if (v !== null && v !== void 0) allT2.push(Number(v));
+      });
+    });
+    const minT2 = Math.min(-5, ...allT2.length ? allT2 : [0]) - 2;
+    const maxT2 = Math.max(55, ...allT2.length ? allT2 : [50]) + 2;
+    const roomLine = buildPolyline(pts, width, height, pad, minT2, maxT2, (p) => p.room);
+    const bt7Line2 = buildPolyline(pts, width, height, pad, minT2, maxT2, (p) => p.bt7);
+    const bt6Line = buildPolyline(pts, width, height, pad, minT2, maxT2, (p) => p.bt6);
+    const bt1Line2 = buildPolyline(pts, width, height, pad, minT2, maxT2, (p) => p.bt1);
+    return `
+      <div class="chart-box">
+        <svg viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="none">
+          ${cheapBg}
+          ${bt1Line2 ? `<polyline fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="3 3" points="${bt1Line2}"/>` : ""}
+          ${roomLine ? `<polyline fill="none" stroke="#10b981" stroke-width="2.2" points="${roomLine}"/>` : ""}
+          ${bt7Line2 ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2.0" points="${bt7Line2}"/>` : ""}
+          ${bt6Line ? `<polyline fill="none" stroke="#f97316" stroke-width="1.6" stroke-dasharray="4 2" points="${bt6Line}"/>` : ""}
+          ${timeTicks}
+        </svg>
+        <div class="chart-legend">
+          <span><span class="dot" style="background:#10b981"></span>Home Room</span>
+          <span><span class="dot" style="background:#f59e0b"></span>BT7 HW Top</span>
+          <span><span class="dot" style="background:#f97316"></span>BT6 HW Load</span>
+          <span><span class="dot" style="background:#94a3b8"></span>BT1 Outdoor</span>
+        </div>
+      </div>
+    `;
+  }
   const allT = [];
   pts.forEach((p) => {
     [p.bt1, p.bt2, p.bt3, p.calc_s1, p.bt7].forEach((v) => {
@@ -539,6 +573,7 @@ function renderDiagnosticsPanel({
 
     <div class="tabs">
       <button class="tab ${activeTab === "temps" ? "active" : ""}" data-action="tab" data-tab="temps">${escapeHtml(tr.tabs.temps)}</button>
+      <button class="tab ${activeTab === "home_dhw" ? "active" : ""}" data-action="tab" data-tab="home_dhw">${escapeHtml(tr.tabs.home_dhw)}</button>
       <button class="tab ${activeTab === "cop_energy" ? "active" : ""}" data-action="tab" data-tab="cop_energy">${escapeHtml(tr.tabs.cop_energy)}</button>
       <button class="tab ${activeTab === "brain" ? "active" : ""}" data-action="tab" data-tab="brain">${escapeHtml(tr.tabs.brain)}</button>
     </div>
@@ -797,6 +832,18 @@ var CARD_STYLES = `
   .kpi-val.good { color: var(--nd-accent); }
   .kpi-val.warn { color: var(--nd-amber); }
   .kpi-val.bad { color: var(--nd-red); }
+
+  .clickable {
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+  }
+  .clickable:hover {
+    border-color: rgba(59, 130, 246, 0.55);
+    background: rgba(148, 163, 184, 0.14);
+  }
+  .clickable:active {
+    transform: scale(0.985);
+  }
 
   table.cmp-table {
     width: 100%;
@@ -1105,6 +1152,21 @@ var NibeDebugCard = class extends HTMLElement {
         }
       });
     });
+    root.querySelectorAll("[data-more-info]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const entityId = el.getAttribute("data-more-info");
+        if (entityId) {
+          this.dispatchEvent(
+            new CustomEvent("hass-more-info", {
+              bubbles: true,
+              composed: true,
+              detail: { entityId }
+            })
+          );
+        }
+      });
+    });
     root.querySelectorAll("input.nd-num").forEach((input) => {
       input.addEventListener("change", () => {
         const entityId = input.getAttribute("data-entity");
@@ -1160,19 +1222,24 @@ var NibeDebugCard = class extends HTMLElement {
     const homeTemp = live.room_temp;
     const dhwTemp = live.bt7_hw_top ?? live.bt6_hw_load;
     const heatingTemp = live.effective_supply ?? live.bt2_supply ?? live.bt12_condenser_out;
+    const tiles = attrs.tile_entities || {};
+    const tileAttrs = (baseClass, key) => {
+      const eid = tiles[key];
+      return eid ? `class="${baseClass} clickable" data-more-info="${escapeHtml(eid)}"` : `class="${baseClass}"`;
+    };
     const tempStrip = `
       <div class="temp-grid">
-        <div class="temp-tile home">
+        <div ${tileAttrs("temp-tile home", "home")}>
           <div class="kpi-label">${escapeHtml(tr.temps.home)}</div>
           <div class="kpi-val">${fmtKpi(homeTemp, 1, "\xB0C")}</div>
           ${live.target_room_temp != null ? `<div class="kpi-sub">${escapeHtml(tr.temps.target)} ${fmtNum(live.target_room_temp, 1, "\xB0C")}</div>` : ""}
         </div>
-        <div class="temp-tile dhw">
+        <div ${tileAttrs("temp-tile dhw", "dhw")}>
           <div class="kpi-label">${escapeHtml(tr.temps.dhw)}</div>
           <div class="kpi-val">${fmtKpi(dhwTemp, 1, "\xB0C")}</div>
           ${live.bt7_hw_top != null && live.bt6_hw_load != null ? `<div class="kpi-sub">BT6 ${fmtNum(live.bt6_hw_load, 1, "\xB0C")}</div>` : ""}
         </div>
-        <div class="temp-tile heating">
+        <div ${tileAttrs("temp-tile heating", "heating")}>
           <div class="kpi-label">${escapeHtml(tr.temps.heating)}</div>
           <div class="kpi-val">${fmtKpi(heatingTemp, 1, "\xB0C")}</div>
           ${live.calc_supply_s1 != null ? `<div class="kpi-sub">S1 ${fmtNum(live.calc_supply_s1, 1, "\xB0C")}</div>` : ""}
@@ -1181,36 +1248,36 @@ var NibeDebugCard = class extends HTMLElement {
     `;
     const buildKpiStrip = (compact) => `
       <div class="kpi-grid ${compact ? "compact" : ""}">
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "cop_now")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
           <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtKpi(live.cop, 2)}</div>
         </div>
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "cop_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
           <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtKpi(e24.cop_24h, 2)}</div>
           ${e24.cop_window_hours != null ? `<div class="kpi-sub">${fmtNum(e24.cop_window_hours, 1, "h")}</div>` : ""}
         </div>
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "heating_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.heating_el_kwh, 1, "kWh")}</div>
           ${e24.heating_th_kwh != null || e24.heating_share_pct != null ? `<div class="kpi-sub">${e24.heating_share_pct != null ? fmtNum(e24.heating_share_pct, 0, "%") : ""}${e24.heating_th_kwh != null ? ` \u2192 ${fmtNum(e24.heating_th_kwh, 1, "kWh th")}` : ""}</div>` : ""}
         </div>
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "dhw_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.dhw_el_kwh, 1, "kWh")}</div>
           ${e24.dhw_th_kwh != null || e24.dhw_share_pct != null ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` \u2192 ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>` : ""}
         </div>
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "immersion_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
           <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
         </div>
         ${compact ? "" : `
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "delta_t")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
           <div class="kpi-val">${fmtKpi(live.delta_t, 1, "\xB0C")}</div>
         </div>
         `}
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "cost_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
           ${(() => {
@@ -1221,7 +1288,7 @@ var NibeDebugCard = class extends HTMLElement {
     })()}
         </div>
         ${compact ? "" : `
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "score")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
           <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}<span class="kpi-unit">%</span></div>
         </div>

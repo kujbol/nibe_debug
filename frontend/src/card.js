@@ -112,6 +112,22 @@ export class NibeDebugCard extends HTMLElement {
       });
     });
 
+    root.querySelectorAll("[data-more-info]").forEach((el) => {
+      el.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const entityId = el.getAttribute("data-more-info");
+        if (entityId) {
+          this.dispatchEvent(
+            new CustomEvent("hass-more-info", {
+              bubbles: true,
+              composed: true,
+              detail: { entityId },
+            })
+          );
+        }
+      });
+    });
+
     root.querySelectorAll("input.nd-num").forEach((input) => {
       input.addEventListener("change", () => {
         const entityId = input.getAttribute("data-entity");
@@ -174,20 +190,27 @@ export class NibeDebugCard extends HTMLElement {
     const homeTemp = live.room_temp;
     const dhwTemp = live.bt7_hw_top ?? live.bt6_hw_load;
     const heatingTemp = live.effective_supply ?? live.bt2_supply ?? live.bt12_condenser_out;
+    const tiles = attrs.tile_entities || {};
+    const tileAttrs = (baseClass, key) => {
+      const eid = tiles[key];
+      return eid
+        ? `class="${baseClass} clickable" data-more-info="${escapeHtml(eid)}"`
+        : `class="${baseClass}"`;
+    };
 
     const tempStrip = `
       <div class="temp-grid">
-        <div class="temp-tile home">
+        <div ${tileAttrs("temp-tile home", "home")}>
           <div class="kpi-label">${escapeHtml(tr.temps.home)}</div>
           <div class="kpi-val">${fmtKpi(homeTemp, 1, "°C")}</div>
           ${live.target_room_temp != null ? `<div class="kpi-sub">${escapeHtml(tr.temps.target)} ${fmtNum(live.target_room_temp, 1, "°C")}</div>` : ""}
         </div>
-        <div class="temp-tile dhw">
+        <div ${tileAttrs("temp-tile dhw", "dhw")}>
           <div class="kpi-label">${escapeHtml(tr.temps.dhw)}</div>
           <div class="kpi-val">${fmtKpi(dhwTemp, 1, "°C")}</div>
           ${live.bt7_hw_top != null && live.bt6_hw_load != null ? `<div class="kpi-sub">BT6 ${fmtNum(live.bt6_hw_load, 1, "°C")}</div>` : ""}
         </div>
-        <div class="temp-tile heating">
+        <div ${tileAttrs("temp-tile heating", "heating")}>
           <div class="kpi-label">${escapeHtml(tr.temps.heating)}</div>
           <div class="kpi-val">${fmtKpi(heatingTemp, 1, "°C")}</div>
           ${live.calc_supply_s1 != null ? `<div class="kpi-sub">S1 ${fmtNum(live.calc_supply_s1, 1, "°C")}</div>` : ""}
@@ -197,30 +220,30 @@ export class NibeDebugCard extends HTMLElement {
 
     const buildKpiStrip = (compact) => `
       <div class="kpi-grid ${compact ? "compact" : ""}">
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "cop_now")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
           <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtKpi(live.cop, 2)}</div>
         </div>
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "cop_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
           <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtKpi(e24.cop_24h, 2)}</div>
           ${e24.cop_window_hours != null ? `<div class="kpi-sub">${fmtNum(e24.cop_window_hours, 1, "h")}</div>` : ""}
         </div>
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "heating_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.heating_el_kwh, 1, "kWh")}</div>
           ${(e24.heating_th_kwh != null || e24.heating_share_pct != null)
             ? `<div class="kpi-sub">${e24.heating_share_pct != null ? fmtNum(e24.heating_share_pct, 0, "%") : ""}${e24.heating_th_kwh != null ? ` → ${fmtNum(e24.heating_th_kwh, 1, "kWh th")}` : ""}</div>`
             : ""}
         </div>
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "dhw_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.dhw_el_kwh, 1, "kWh")}</div>
           ${(e24.dhw_th_kwh != null || e24.dhw_share_pct != null)
             ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` → ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>`
             : ""}
         </div>
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "immersion_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
           <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
         </div>
@@ -228,13 +251,13 @@ export class NibeDebugCard extends HTMLElement {
           compact
             ? ""
             : `
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "delta_t")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.delta_t)}</div>
           <div class="kpi-val">${fmtKpi(live.delta_t, 1, "°C")}</div>
         </div>
         `
         }
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "cost_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
           ${(() => {
@@ -248,7 +271,7 @@ export class NibeDebugCard extends HTMLElement {
           compact
             ? ""
             : `
-        <div class="kpi">
+        <div ${tileAttrs("kpi", "score")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
           <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}<span class="kpi-unit">%</span></div>
         </div>

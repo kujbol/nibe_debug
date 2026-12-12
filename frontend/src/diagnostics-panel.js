@@ -124,6 +124,7 @@ export function renderDiagnosticsPanel({
 
     <div class="tabs">
       <button class="tab ${activeTab === "temps" ? "active" : ""}" data-action="tab" data-tab="temps">${escapeHtml(tr.tabs.temps)}</button>
+      <button class="tab ${activeTab === "home_dhw" ? "active" : ""}" data-action="tab" data-tab="home_dhw">${escapeHtml(tr.tabs.home_dhw)}</button>
       <button class="tab ${activeTab === "cop_energy" ? "active" : ""}" data-action="tab" data-tab="cop_energy">${escapeHtml(tr.tabs.cop_energy)}</button>
       <button class="tab ${activeTab === "brain" ? "active" : ""}" data-action="tab" data-tab="brain">${escapeHtml(tr.tabs.brain)}</button>
     </div>

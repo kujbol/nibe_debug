@@ -97,7 +97,8 @@
       "compressor_starts_24h": { "name": "Starty sprężarki 24h" },
       "efficiency_score": { "name": "Ocena efektywności" },
       "baseline_savings_pct": { "name": "Zmiana zużycia vs Baseline" },
-      "active_problems": { "name": "Wykryte problemy" }
+      "active_problems": { "name": "Wykryte problemy" },
+      "cost_24h": { "name": "Szacowany koszt 24h" }
     },
     "binary_sensor": {
       "hardware_problem": { "name": "Problem sprzętowy" },

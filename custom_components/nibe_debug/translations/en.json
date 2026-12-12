@@ -97,7 +97,8 @@
       "compressor_starts_24h": { "name": "Compressor Starts 24h" },
       "efficiency_score": { "name": "Efficiency Score" },
       "baseline_savings_pct": { "name": "Baseline Energy Change" },
-      "active_problems": { "name": "Active Problems" }
+      "active_problems": { "name": "Active Problems" },
+      "cost_24h": { "name": "24h Estimated Cost" }
     },
     "binary_sensor": {
       "hardware_problem": { "name": "Hardware Problem" },

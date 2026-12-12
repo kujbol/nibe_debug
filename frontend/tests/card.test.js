@@ -113,4 +113,58 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.ok(!html.includes("Ocena"));
     assert.ok(html.includes("full-width"));
   });
+
+  it("attaches data-more-info on tiles and dispatches hass-more-info on click", () => {
+    const dispatched = [];
+    const handlers = {};
+    const card = new NibeDebugCard();
+    card.dispatchEvent = (ev) => {
+      dispatched.push(ev);
+      return true;
+    };
+    card.shadowRoot.querySelectorAll = (selector) => {
+      if (selector === "[data-more-info]") {
+        return [
+          {
+            getAttribute: (attr) => (attr === "data-more-info" ? "climate.vvm320_climate_system_s1" : null),
+            addEventListener: (name, fn) => {
+              handlers[name] = fn;
+            },
+          },
+        ];
+      }
+      return [];
+    };
+
+    card.setConfig({ layout: "compact" });
+    card.hass = {
+      language: "pl",
+      states: {
+        "sensor.nibe_diagnostic_summary": {
+          entity_id: "sensor.nibe_diagnostic_summary",
+          state: "optimal",
+          attributes: {
+            health_score: 95,
+            live: { mode: "idle", room_temp: 21.2 },
+            energy_24h: { cop_24h: 3.61, cost_pln: 12.99 },
+            tile_entities: {
+              home: "climate.vvm320_climate_system_s1",
+              cop_24h: "sensor.nibe_24h_cop",
+              cost_24h: "sensor.nibe_24h_estimated_cost",
+            },
+          },
+        },
+      },
+    };
+
+    const html = card.shadowRoot.innerHTML;
+    assert.ok(html.includes('data-more-info="climate.vvm320_climate_system_s1"'));
+    assert.ok(html.includes('data-more-info="sensor.nibe_24h_cop"'));
+    assert.ok(html.includes('data-more-info="sensor.nibe_24h_estimated_cost"'));
+
+    handlers.click({ stopPropagation: () => {} });
+    assert.strictEqual(dispatched.length, 1);
+    assert.strictEqual(dispatched[0].type, "hass-more-info");
+    assert.strictEqual(dispatched[0].detail.entityId, "climate.vvm320_climate_system_s1");
+  });
 });

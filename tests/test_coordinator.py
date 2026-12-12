@@ -286,6 +286,12 @@ async def test_defrost_does_not_inflate_starts_and_thermal_sensors(hass):
     summary_state = hass.states.get("sensor.nibe_debug_diagnostic_summary")
     assert summary_state is not None
     assert "smart_optimizer" in summary_state.attributes["companion_entities"]
+    tile_entities = summary_state.attributes["tile_entities"]
+    assert tile_entities["heating"] == s_bt12.entity_id
+    assert tile_entities["cop_24h"] == "sensor.nibe_debug_24h_cop"
+    assert tile_entities["cost_24h"] == "sensor.nibe_debug_24h_estimated_cost"
+    cost_state = hass.states.get("sensor.nibe_debug_24h_estimated_cost")
+    assert cost_state is not None
 
     assert len(coordinator.start_events) == starts_before
     assert len(coordinator.defrost_events) == 1

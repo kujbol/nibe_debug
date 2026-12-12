@@ -173,6 +173,18 @@ export const CARD_STYLES = `
   .kpi-val.warn { color: var(--nd-amber); }
   .kpi-val.bad { color: var(--nd-red); }
 
+  .clickable {
+    cursor: pointer;
+    transition: border-color 0.15s ease, background 0.15s ease, transform 0.1s ease;
+  }
+  .clickable:hover {
+    border-color: rgba(59, 130, 246, 0.55);
+    background: rgba(148, 163, 184, 0.14);
+  }
+  .clickable:active {
+    transform: scale(0.985);
+  }
+
   table.cmp-table {
     width: 100%;
     border-collapse: collapse;

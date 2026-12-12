@@ -44,6 +44,7 @@ async def async_setup_entry(
             NibeHealthScoreSensor(coordinator),
             NibeBaselineSavingsSensor(coordinator),
             NibeActiveProblemsSensor(coordinator),
+            NibeCost24hSensor(coordinator),
         ]
     )
 
@@ -105,6 +106,7 @@ class NibeDiagnosticSummarySensor(_NibeDebugBaseSensor):
             "baseline_comparison": d.get("baseline_comparison"),
             "calibration": d.get("calibration", {}),
             "companion_entities": d.get("companion_entities", {}),
+            "tile_entities": d.get("tile_entities", {}),
             "log_set_content": d.get("log_set_content", ""),
             "history_24h": d.get("history_24h", []),
             "extra_metrics": {
@@ -483,4 +485,34 @@ class NibeActiveProblemsSensor(_NibeDebugBaseSensor):
             "active_hardware_alerts": hw_alerts,
             "active_recommendations": warn_recs,
             "recent_history": recent_history,
+        }
+
+
+class NibeCost24hSensor(_NibeDebugBaseSensor):
+    """Rolling 24-hour estimated net electricity cost (PLN) with G12w, PV, and battery awareness."""
+
+    _attr_translation_key = "cost_24h"
+    _attr_icon = "mdi:cash"
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _attr_native_unit_of_measurement = "PLN"
+    _attr_suggested_display_precision = 2
+
+    def __init__(self, coordinator: NibeDebugCoordinator) -> None:
+        super().__init__(coordinator, "cost_24h")
+        self._attr_name = "24h Estimated Cost"
+
+    @property
+    def native_value(self) -> float | None:
+        return self._d.get("energy_24h", {}).get("cost_pln")
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        e24 = self._d.get("energy_24h", {})
+        return {
+            "gross_cost_pln": e24.get("gross_cost_pln"),
+            "cost_savings_pln": e24.get("cost_savings_pln"),
+            "cheap_share_pct": e24.get("cheap_share_pct"),
+            "battery_covered_el_kwh": e24.get("battery_covered_el_kwh"),
+            "pv_covered_el_kwh": e24.get("pv_covered_el_kwh"),
+            "battery_avg_price_pln": e24.get("battery_avg_price_pln"),
         }

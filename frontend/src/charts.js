@@ -118,6 +118,41 @@ export function renderDiagnosticChart(history, tab, tr) {
     `;
   }
 
+  if (tab === "home_dhw") {
+    const allT = [];
+    pts.forEach((p) => {
+      [p.room, p.bt7, p.bt6, p.bt1].forEach((v) => {
+        if (v !== null && v !== undefined) allT.push(Number(v));
+      });
+    });
+    const minT = Math.min(-5, ...(allT.length ? allT : [0])) - 2;
+    const maxT = Math.max(55, ...(allT.length ? allT : [50])) + 2;
+
+    const roomLine = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.room);
+    const bt7Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt7);
+    const bt6Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt6);
+    const bt1Line = buildPolyline(pts, width, height, pad, minT, maxT, (p) => p.bt1);
+
+    return `
+      <div class="chart-box">
+        <svg viewBox="0 0 ${width} ${height}" width="100%" preserveAspectRatio="none">
+          ${cheapBg}
+          ${bt1Line ? `<polyline fill="none" stroke="#94a3b8" stroke-width="1.4" stroke-dasharray="3 3" points="${bt1Line}"/>` : ""}
+          ${roomLine ? `<polyline fill="none" stroke="#10b981" stroke-width="2.2" points="${roomLine}"/>` : ""}
+          ${bt7Line ? `<polyline fill="none" stroke="#f59e0b" stroke-width="2.0" points="${bt7Line}"/>` : ""}
+          ${bt6Line ? `<polyline fill="none" stroke="#f97316" stroke-width="1.6" stroke-dasharray="4 2" points="${bt6Line}"/>` : ""}
+          ${timeTicks}
+        </svg>
+        <div class="chart-legend">
+          <span><span class="dot" style="background:#10b981"></span>Home Room</span>
+          <span><span class="dot" style="background:#f59e0b"></span>BT7 HW Top</span>
+          <span><span class="dot" style="background:#f97316"></span>BT6 HW Load</span>
+          <span><span class="dot" style="background:#94a3b8"></span>BT1 Outdoor</span>
+        </div>
+      </div>
+    `;
+  }
+
   // Default: temps & cycle mode strip
   const allT = [];
   pts.forEach((p) => {

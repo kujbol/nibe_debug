@@ -763,6 +763,9 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "bt3": metrics.effective_return,
             "calc_s1": snap.calc_supply_s1,
             "bt7": snap.bt7_hw_top,
+            "bt6": snap.bt6_hw_load,
+            "room": snap.room_temp,
+            "cost_24h": energy_24h.get("cost_pln"),
             "dm": snap.degree_minutes,
             "freq": snap.cpr_freq,
             "add_kw": snap.int_add_power,
@@ -1016,6 +1019,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.warning("Optimizer write skipped due to error: %s", exc)
 
         await self._async_persist(force=False)
+        companions = self._resolve_companion_entities()
 
         payload = {
             "status": status_key,
@@ -1043,7 +1047,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "baseline_snapshot": self.baseline_snapshot,
             "baseline_comparison": baseline_comparison,
             "calibration": calibration,
-            "companion_entities": self._resolve_companion_entities(),
+            "companion_entities": companions,
+            "tile_entities": self._resolve_tile_entities(companions),
             "optimizer": {
                 **self.settings,
                 "last_action": self._last_optimizer_action,
@@ -1066,6 +1071,35 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if uid.startswith(prefix):
                 mapping[uid[len(prefix) :]] = item.entity_id
         return mapping
+
+    def _resolve_tile_entities(self, companions: dict[str, str]) -> dict[str, str]:
+        """Map each dashboard tile key to the backing HA entity_id for More-Info popups."""
+        def _reg_eid(address: int) -> str | None:
+            if not self._discovery:
+                return None
+            info = self._discovery.by_register.get(address)
+            if not info or info.disabled:
+                return None
+            return info.entity_id
+
+        heating_eid = next(
+            (eid for addr in (40008, 40071, 40121, 44058) if (eid := _reg_eid(addr))),
+            None,
+        )
+        raw: dict[str, str | None] = {
+            "home": self.config_data.get(CONF_CLIMATE_ENTITY) or None,
+            "dhw": _reg_eid(40013) or self.config_data.get(CONF_WATER_HEATER_ENTITY) or _reg_eid(40014),
+            "heating": heating_eid,
+            "cop_now": companions.get("instant_cop"),
+            "cop_24h": companions.get("cop_24h"),
+            "heating_24h": companions.get("heating_energy"),
+            "dhw_24h": companions.get("dhw_energy"),
+            "immersion_24h": companions.get("immersion_energy"),
+            "delta_t": companions.get("delta_t"),
+            "cost_24h": companions.get("cost_24h"),
+            "score": companions.get("efficiency_score"),
+        }
+        return {k: str(v) for k, v in raw.items() if v}
 
     def _build_current_comparison_summary(
         self,
