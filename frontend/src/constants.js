@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.5.1";
+export const CARD_VERSION = "0.5.2";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -112,6 +112,7 @@ export const I18N = {
       ready_ok: "Ready — not blocked by heat pump",
       ready_compressor_only: "Ready — compressor only (immersion 0 kW)",
       blocked_prefix: "Blocked",
+      sending: "Sending to NIBE...",
       debug_section_title: "Hot Water (DHW) Tank Diagnostics",
       blockers_title: "Heating Readiness & Blocking Rules",
       no_blockers_data: "Waiting for telemetry to check DHW rules.",
@@ -257,6 +258,7 @@ export const I18N = {
       ready_ok: "Gotowe — brak blokad pompy",
       ready_compressor_only: "Gotowe — tylko sprężarka (grzałka 0 kW)",
       blocked_prefix: "Zablokowane",
+      sending: "Wysyłanie do NIBE...",
       debug_section_title: "Diagnostyka zasobnika CWU i blokad",
       blockers_title: "Gotowość grzania i sprawdzenie blokad",
       no_blockers_data: "Oczekiwanie na telemetrię do sprawdzenia reguł CWU.",

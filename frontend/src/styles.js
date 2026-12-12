@@ -458,23 +458,63 @@ export const CARD_STYLES = `
     padding: 18px;
   }
   .dhw-modal {
-    max-width: 400px;
+    max-width: 380px;
   }
-  .dhw-center {
+  .dhw-top-temp {
     text-align: center;
-    padding: 8px 10px 6px;
+    padding: 4px 10px;
     border-radius: 10px;
     border: 1px solid transparent;
+    width: fit-content;
+    margin: 0 auto 2px;
   }
-  .dhw-temp-main {
-    font-size: 36px;
+  .dhw-top-temp-val {
+    font-size: 20px;
     font-weight: 700;
-    line-height: 1.15;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .dhw-dial-wrap {
+    position: relative;
+    width: 240px;
+    height: 212px;
+    margin: 0 auto 10px;
+  }
+  .dhw-dial-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .dhw-dial-center {
+    position: absolute;
+    inset: 38px 36px 26px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    border-radius: 50%;
+    border: 1px solid transparent;
+  }
+  .dhw-dial-status {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--nd-muted);
+    margin-bottom: 2px;
+  }
+  .dhw-dial-range {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
     display: inline-flex;
     align-items: baseline;
-    gap: 4px;
-    margin: 4px 0 2px;
+    gap: 3px;
+  }
+  .dhw-dial-profile {
+    font-size: 11px;
+    color: var(--nd-muted);
+    margin-top: 6px;
   }
   .icon-btn {
     width: 32px;

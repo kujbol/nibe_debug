@@ -8,6 +8,7 @@ import { escapeHtml, fmtNum } from "./utils.js";
 export function renderDiagnosticsPanel({
   attrs,
   companions,
+  hass,
   lang,
   tr,
   activeTab,
@@ -286,9 +287,35 @@ export function renderDiagnosticsPanel({
               })
               .join("");
 
+            const comfortEid = dhw.comfort_select_entity_id || (dhw.kind === "select" ? dhw.entity_id : null);
+            const comfortState = comfortEid ? hass?.states?.[comfortEid] : null;
+            const comfortMode = comfortState?.state ?? dhw.comfort_mode ?? "";
+            const comfortOptions = Array.isArray(comfortState?.attributes?.options)
+              ? comfortState.attributes.options
+              : Array.isArray(dhw.comfort_options)
+                ? dhw.comfort_options
+                : [];
+            const comfortPillsHtml =
+              comfortEid && comfortOptions.length
+                ? `
+                  <div class="chart-box" style="margin-bottom:10px;">
+                    <div class="kpi-label" style="margin-bottom:6px;">${escapeHtml(dp.comfort_mode || "Comfort Mode (Reg 47041)")}</div>
+                    <div class="dhw-pills">
+                      ${comfortOptions
+                        .map((opt) => {
+                          const isCur = String(opt).toUpperCase() === String(comfortMode).toUpperCase();
+                          return `<button class="dhw-pill ${isCur ? "active" : ""}" data-action="dhw-comfort" data-entity="${escapeHtml(comfortEid)}" data-option="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`;
+                        })
+                        .join("")}
+                    </div>
+                  </div>
+                `
+                : "";
+
             return `
               <div class="section-title">${escapeHtml(dp.debug_section_title || "Hot Water (DHW) Tank Diagnostics")}</div>
               ${renderDhwTankChart(attrs.history_24h, dhw.target_temp_low, dhw.target_temp_high, tr)}
+              ${comfortPillsHtml}
               ${blockersHtml ? `<div class="chart-box blocker-list">${blockersHtml}</div>` : ""}
               ${historyButtons ? `<div class="btn-row" style="margin-bottom:14px;">${historyButtons}</div>` : ""}
             `;

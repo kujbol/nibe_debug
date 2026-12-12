@@ -1,13 +1,29 @@
 /**
- * Clean, daily-use Hot Water (DHW / CWU) micro-dashboard modal.
- * Detailed tank charts and full 5-rule diagnostics live in diagnostics-panel.js.
+ * Clean, daily-use Hot Water (DHW / CWU) micro-dashboard modal matching HA's native radial gauge.
+ * Permanent comfort profile switching, 24h chart, and 5-rule diagnostics live in diagnostics-panel.js.
  */
 
 import { escapeHtml, fmtNum } from "./utils.js";
 
 const HISTORY_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>`;
 
-export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
+function polar(cx, cy, r, deg) {
+  const rad = (deg * Math.PI) / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad),
+  };
+}
+
+function arcPath(cx, cy, r, startDeg, endDeg) {
+  const sweep = Math.max(0.5, endDeg - startDeg);
+  const s = polar(cx, cy, r, startDeg);
+  const e = polar(cx, cy, r, startDeg + sweep);
+  const large = sweep > 180 ? 1 : 0;
+  return `M ${s.x.toFixed(1)} ${s.y.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(1)} ${e.y.toFixed(1)}`;
+}
+
+export function renderDhwMicroDashboard({ attrs, hass, lang, tr, dhwPending = false }) {
   const dp = tr.dhw_panel;
   const live = attrs.live || {};
   const dhw = attrs.dhw_boost || {};
@@ -20,11 +36,6 @@ export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
   const comfortEid = dhw.comfort_select_entity_id || (dhw.kind === "select" ? dhw.entity_id : null);
   const comfortState = comfortEid ? hass?.states?.[comfortEid] : null;
   const comfortMode = comfortState?.state ?? dhw.comfort_mode ?? "";
-  const comfortOptions = Array.isArray(comfortState?.attributes?.options)
-    ? comfortState.attributes.options
-    : Array.isArray(dhw.comfort_options)
-      ? dhw.comfort_options
-      : [];
 
   const targetLow = whAttrs.target_temp_low ?? dhw.target_temp_low ?? null;
   const targetHigh = whAttrs.target_temp_high ?? dhw.target_temp_high ?? null;
@@ -40,45 +51,45 @@ export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
         : Boolean(dhw.active);
 
   const historyEntity = dhw.bt7_entity_id || tiles.dhw || whEid || "";
-  const opModeRaw = String(whState?.state || dhw.water_heater_state || dhw.mode || "").toLowerCase();
-  const opModeLabel =
-    opModeRaw === "high_demand"
-      ? dp.mode_high_demand
-      : opModeRaw === "heat_pump"
-        ? dp.mode_heat_pump
-        : whState?.state || dhw.mode || "—";
+  const isHeatingDhw = live.mode === "dhw";
 
-  // Visual target range gauge (25 °C -> 65 °C)
+  // 270° radial arc from 135° (bottom-left) clockwise to 405° (bottom-right), 25 °C – 65 °C
   const scaleMin = 25;
   const scaleSpan = 40;
-  const toPct = (v) => Math.max(0, Math.min(100, ((Number(v) - scaleMin) / scaleSpan) * 100));
+  const startAngle = 135;
+  const totalSweep = 270;
+  const toAngle = (val) => {
+    const clamped = Math.max(0, Math.min(1, (Number(val) - scaleMin) / scaleSpan));
+    return startAngle + clamped * totalSweep;
+  };
 
-  const rangeBarHtml =
+  const cx = 120;
+  const cy = 114;
+  const radius = 86;
+  const trackD = arcPath(cx, cy, radius, startAngle, startAngle + totalSweep);
+
+  let activeArcD = "";
+  if (targetLow != null && targetHigh != null) {
+    const a1 = toAngle(Math.min(targetLow, targetHigh));
+    const a2 = Math.max(a1 + 4, toAngle(Math.max(targetLow, targetHigh)));
+    activeArcD = arcPath(cx, cy, radius, a1, a2);
+  } else if (activeTemp != null) {
+    activeArcD = arcPath(cx, cy, radius, startAngle, Math.max(startAngle + 4, toAngle(activeTemp)));
+  }
+
+  const knobPos = activeTemp != null ? polar(cx, cy, radius, toAngle(activeTemp)) : null;
+
+  const centerStatus = isLuxActive
+    ? dp.status_lux
+    : isHeatingDhw
+      ? dp.status_heating
+      : dp.status_standby;
+  const rangeStr =
     targetLow != null && targetHigh != null
-      ? (() => {
-          const leftPct = toPct(Math.min(targetLow, targetHigh));
-          const rightPct = toPct(Math.max(targetLow, targetHigh));
-          const markerHtml =
-            activeTemp != null
-              ? `<div class="dhw-range-marker" style="left:${toPct(activeTemp).toFixed(1)}%"></div>`
-              : "";
-          return `
-            <div class="dhw-range-wrap">
-              <div class="dhw-range-bar">
-                <div class="dhw-range-band" style="left:${leftPct.toFixed(1)}%;width:${Math.max(3, rightPct - leftPct).toFixed(1)}%"></div>
-                ${markerHtml}
-              </div>
-              <div class="dhw-range-labels">
-                <span>${scaleMin}°C</span>
-                <span>${escapeHtml(dp.expected_range)}: <strong>${fmtNum(targetLow, 1)} – ${fmtNum(targetHigh, 1)} °C</strong></span>
-                <span>65°C</span>
-              </div>
-            </div>
-          `;
-        })()
-      : "";
+      ? `${fmtNum(targetLow, 0)}–${fmtNum(targetHigh, 0)}`
+      : fmtNum(bt7Temp, 1);
 
-  // Single concise pump-readiness / blocker validation summary
+  // Concise readiness validation
   const blockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
   const blockedItems = blockers.filter((b) => b.status === "blocked");
   const immersionWarn = blockers.find((b) => b.id === "immersion_limit" && b.status === "warning");
@@ -95,32 +106,24 @@ export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
     pillText = dp.ready_compressor_only;
   }
 
+  const boostLabel = dhwPending
+    ? dp.sending
+    : isLuxActive
+      ? tr.controls.dhw_boost_active
+      : tr.controls.dhw_boost;
+
   const boostBtnHtml = dhw.entity_id
-    ? `<button class="nd-btn lux full-width ${isLuxActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhw.entity_id)}" data-kind="${escapeHtml(dhw.kind || "water_heater")}" data-active="${isLuxActive ? "true" : "false"}">${escapeHtml(isLuxActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>`
+    ? `<button class="nd-btn lux full-width ${isLuxActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhw.entity_id)}" data-kind="${escapeHtml(dhw.kind || "water_heater")}" data-active="${isLuxActive ? "true" : "false"}" ${dhwPending ? "disabled" : ""}>${escapeHtml(boostLabel)}</button>`
     : "";
 
-  const comfortPillsHtml =
-    comfortEid && comfortOptions.length
-      ? `
-        <div class="dhw-pills" style="margin-top:8px;">
-          ${comfortOptions
-            .map((opt) => {
-              const isCur = String(opt).toUpperCase() === String(comfortMode).toUpperCase();
-              return `<button class="dhw-pill ${isCur ? "active" : ""}" data-action="dhw-comfort" data-entity="${escapeHtml(comfortEid)}" data-option="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`;
-            })
-            .join("")}
-        </div>
-      `
-      : "";
-
-  const tempCardAttrs = historyEntity
-    ? `class="dhw-center clickable" data-more-info="${escapeHtml(historyEntity)}" title="${escapeHtml(dp.history_tooltip)}"`
-    : `class="dhw-center"`;
+  const historyAttrs = historyEntity
+    ? `clickable" data-more-info="${escapeHtml(historyEntity)}" title="${escapeHtml(dp.history_tooltip)}"`
+    : `"`;
 
   return `
     <div class="modal-backdrop" data-action="close-dhw-modal">
       <div class="modal-card dhw-modal" onclick="event.stopPropagation()">
-        <div class="header" style="margin-bottom:10px;">
+        <div class="header" style="margin-bottom:4px;">
           <div class="title-wrap">
             <div class="title">${escapeHtml(dp.title)}</div>
           </div>
@@ -134,21 +137,30 @@ export function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
           </div>
         </div>
 
-        <div class="chart-box">
-          <div ${tempCardAttrs}>
-            <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
-            <div class="dhw-temp-main">${fmtNum(bt7Temp, 1)}<span class="kpi-unit">°C</span></div>
-            <div class="kpi-sub">${escapeHtml(dp.history_hint)}</div>
-          </div>
-          ${rangeBarHtml}
+        <div class="dhw-top-temp ${historyAttrs}>
+          <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
+          <div class="dhw-top-temp-val">${fmtNum(bt7Temp, 1, " °C")}</div>
         </div>
 
-        <div class="chart-box">
-          <div class="dhw-config-row">
-            <span>${escapeHtml(dp.mode_label)}: <strong>${escapeHtml(opModeLabel)}</strong></span>
-            ${comfortMode ? `<span>${escapeHtml(dp.comfort_short)}: <strong>${escapeHtml(comfortMode)}</strong></span>` : ""}
+        <div class="dhw-dial-wrap">
+          <svg class="dhw-dial-svg" viewBox="0 0 240 212" aria-label="${escapeHtml(dp.title)}">
+            <path d="${trackD}" fill="none" stroke="rgba(148, 163, 184, 0.22)" stroke-width="15" stroke-linecap="round" />
+            ${
+              activeArcD
+                ? `<path d="${activeArcD}" fill="none" stroke="${isLuxActive ? "#f59e0b" : "#b45309"}" stroke-width="15" stroke-linecap="round" />`
+                : ""
+            }
+            ${
+              knobPos
+                ? `<circle cx="${knobPos.x.toFixed(1)}" cy="${knobPos.y.toFixed(1)}" r="7.5" fill="#ffffff" stroke="${isLuxActive ? "#f59e0b" : "#d97706"}" stroke-width="3" />`
+                : ""
+            }
+          </svg>
+          <div class="dhw-dial-center ${historyAttrs}>
+            <div class="dhw-dial-status">${escapeHtml(centerStatus)}</div>
+            <div class="dhw-dial-range">${escapeHtml(rangeStr)}<span class="kpi-unit">°C</span></div>
+            ${comfortMode ? `<div class="dhw-dial-profile">${escapeHtml(dp.comfort_short)}: ${escapeHtml(comfortMode)}</div>` : ""}
           </div>
-          ${comfortPillsHtml}
         </div>
 
         ${boostBtnHtml ? `<div style="margin-bottom:8px;">${boostBtnHtml}</div>` : ""}

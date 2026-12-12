@@ -349,26 +349,29 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.ok(compactHtml.includes('data-action="open-dhw-modal"'));
     assert.ok(compactHtml.includes("39–43 °C"));
 
-    // Open concise daily DHW micro-dashboard modal
+    // Open concise daily DHW micro-dashboard modal (HA radial gauge style)
     card._dhwModalOpen = true;
     card.render();
     const modalHtml = card.shadowRoot.innerHTML;
     assert.ok(modalHtml.includes("Ciepła woda (CWU)"));
-    assert.ok(modalHtml.includes("39.0 – 43.0"));
+    assert.ok(modalHtml.includes("dhw-dial-svg"));
+    assert.ok(modalHtml.includes("39–43"));
+    assert.ok(modalHtml.includes("Profil: NORMAL"));
     assert.ok(modalHtml.includes("Szybkie grzanie CWU (Lux)"));
     assert.ok(modalHtml.includes("Gotowe — tylko sprężarka (grzałka 0 kW)"));
-    assert.ok(modalHtml.includes("dhw-range-band"));
     assert.ok(modalHtml.includes('data-more-info="sensor.bt7_hw_top_40013"'));
-    // Detailed 5-rule breakdown & DHW chart are NOT shown in compact daily popup
+    // Permanent comfort pills, detailed 5-rule breakdown & DHW chart are NOT shown in compact daily popup
+    assert.ok(!modalHtml.includes('data-action="dhw-comfort"'));
     assert.ok(!modalHtml.includes("Diagnostyka zasobnika CWU i blokad"));
     assert.ok(!modalHtml.includes("Ustawiono 0 kW — tylko sprężarka"));
 
-    // Expanded/full diagnostics console includes full DHW debugging chart + blockers
+    // Expanded/full diagnostics console includes permanent comfort pills + DHW debugging chart + blockers
     card.setConfig({ layout: "expanded" });
     const expandedHtml = card.shadowRoot.innerHTML;
     assert.ok(expandedHtml.includes("Diagnostyka zasobnika CWU i blokad"));
     assert.ok(expandedHtml.includes("Ustawiono 0 kW — tylko sprężarka"));
     assert.ok(expandedHtml.includes("Zakres docelowy"));
+    assert.ok(expandedHtml.includes('data-action="dhw-comfort"'));
     assert.ok(expandedHtml.includes('data-more-info="sensor.bt6_hw_load_40014"'));
 
     handlers.boost({ stopPropagation: () => {} });
@@ -376,6 +379,7 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.strictEqual(serviceCalls[0].domain, "water_heater");
     assert.strictEqual(serviceCalls[0].service, "set_operation_mode");
     assert.strictEqual(serviceCalls[0].data.operation_mode, "high_demand");
+    assert.ok(card.shadowRoot.innerHTML.includes("Wysyłanie do NIBE..."));
 
     handlers.comfort({ stopPropagation: () => {} });
     assert.strictEqual(serviceCalls.length, 2);

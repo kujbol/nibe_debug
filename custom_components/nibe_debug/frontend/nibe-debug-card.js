@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.5.1";
+var CARD_VERSION = "0.5.2";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -106,6 +106,7 @@ var I18N = {
       ready_ok: "Ready \u2014 not blocked by heat pump",
       ready_compressor_only: "Ready \u2014 compressor only (immersion 0 kW)",
       blocked_prefix: "Blocked",
+      sending: "Sending to NIBE...",
       debug_section_title: "Hot Water (DHW) Tank Diagnostics",
       blockers_title: "Heating Readiness & Blocking Rules",
       no_blockers_data: "Waiting for telemetry to check DHW rules.",
@@ -251,6 +252,7 @@ var I18N = {
       ready_ok: "Gotowe \u2014 brak blokad pompy",
       ready_compressor_only: "Gotowe \u2014 tylko spr\u0119\u017Carka (grza\u0142ka 0 kW)",
       blocked_prefix: "Zablokowane",
+      sending: "Wysy\u0142anie do NIBE...",
       debug_section_title: "Diagnostyka zasobnika CWU i blokad",
       blockers_title: "Gotowo\u015B\u0107 grzania i sprawdzenie blokad",
       no_blockers_data: "Oczekiwanie na telemetri\u0119 do sprawdzenia regu\u0142 CWU.",
@@ -383,7 +385,21 @@ function downloadLogSetFile(content) {
 
 // frontend/src/dhw-panel.js
 var HISTORY_ICON = `<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="M7 14l4-4 3 3 5-6"/></svg>`;
-function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
+function polar(cx, cy, r, deg) {
+  const rad = deg * Math.PI / 180;
+  return {
+    x: cx + r * Math.cos(rad),
+    y: cy + r * Math.sin(rad)
+  };
+}
+function arcPath(cx, cy, r, startDeg, endDeg) {
+  const sweep = Math.max(0.5, endDeg - startDeg);
+  const s = polar(cx, cy, r, startDeg);
+  const e = polar(cx, cy, r, startDeg + sweep);
+  const large = sweep > 180 ? 1 : 0;
+  return `M ${s.x.toFixed(1)} ${s.y.toFixed(1)} A ${r} ${r} 0 ${large} 1 ${e.x.toFixed(1)} ${e.y.toFixed(1)}`;
+}
+function renderDhwMicroDashboard({ attrs, hass, lang, tr, dhwPending = false }) {
   const dp = tr.dhw_panel;
   const live = attrs.live || {};
   const dhw = attrs.dhw_boost || {};
@@ -394,7 +410,6 @@ function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
   const comfortEid = dhw.comfort_select_entity_id || (dhw.kind === "select" ? dhw.entity_id : null);
   const comfortState = comfortEid ? hass?.states?.[comfortEid] : null;
   const comfortMode = comfortState?.state ?? dhw.comfort_mode ?? "";
-  const comfortOptions = Array.isArray(comfortState?.attributes?.options) ? comfortState.attributes.options : Array.isArray(dhw.comfort_options) ? dhw.comfort_options : [];
   const targetLow = whAttrs.target_temp_low ?? dhw.target_temp_low ?? null;
   const targetHigh = whAttrs.target_temp_high ?? dhw.target_temp_high ?? null;
   const bt7Temp = live.bt7_hw_top ?? whAttrs.current_temperature ?? dhw.current_temperature ?? null;
@@ -402,29 +417,30 @@ function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
   const activeTemp = bt6Temp ?? bt7Temp;
   const isLuxActive = dhw.kind === "water_heater" ? String(whState?.state || dhw.mode || "").toLowerCase() === "high_demand" : dhw.kind === "select" ? String(comfortMode).toUpperCase() === "LUXURY" : Boolean(dhw.active);
   const historyEntity = dhw.bt7_entity_id || tiles.dhw || whEid || "";
-  const opModeRaw = String(whState?.state || dhw.water_heater_state || dhw.mode || "").toLowerCase();
-  const opModeLabel = opModeRaw === "high_demand" ? dp.mode_high_demand : opModeRaw === "heat_pump" ? dp.mode_heat_pump : whState?.state || dhw.mode || "\u2014";
+  const isHeatingDhw = live.mode === "dhw";
   const scaleMin = 25;
   const scaleSpan = 40;
-  const toPct = (v) => Math.max(0, Math.min(100, (Number(v) - scaleMin) / scaleSpan * 100));
-  const rangeBarHtml = targetLow != null && targetHigh != null ? (() => {
-    const leftPct = toPct(Math.min(targetLow, targetHigh));
-    const rightPct = toPct(Math.max(targetLow, targetHigh));
-    const markerHtml = activeTemp != null ? `<div class="dhw-range-marker" style="left:${toPct(activeTemp).toFixed(1)}%"></div>` : "";
-    return `
-            <div class="dhw-range-wrap">
-              <div class="dhw-range-bar">
-                <div class="dhw-range-band" style="left:${leftPct.toFixed(1)}%;width:${Math.max(3, rightPct - leftPct).toFixed(1)}%"></div>
-                ${markerHtml}
-              </div>
-              <div class="dhw-range-labels">
-                <span>${scaleMin}\xB0C</span>
-                <span>${escapeHtml(dp.expected_range)}: <strong>${fmtNum(targetLow, 1)} \u2013 ${fmtNum(targetHigh, 1)} \xB0C</strong></span>
-                <span>65\xB0C</span>
-              </div>
-            </div>
-          `;
-  })() : "";
+  const startAngle = 135;
+  const totalSweep = 270;
+  const toAngle = (val) => {
+    const clamped = Math.max(0, Math.min(1, (Number(val) - scaleMin) / scaleSpan));
+    return startAngle + clamped * totalSweep;
+  };
+  const cx = 120;
+  const cy = 114;
+  const radius = 86;
+  const trackD = arcPath(cx, cy, radius, startAngle, startAngle + totalSweep);
+  let activeArcD = "";
+  if (targetLow != null && targetHigh != null) {
+    const a1 = toAngle(Math.min(targetLow, targetHigh));
+    const a2 = Math.max(a1 + 4, toAngle(Math.max(targetLow, targetHigh)));
+    activeArcD = arcPath(cx, cy, radius, a1, a2);
+  } else if (activeTemp != null) {
+    activeArcD = arcPath(cx, cy, radius, startAngle, Math.max(startAngle + 4, toAngle(activeTemp)));
+  }
+  const knobPos = activeTemp != null ? polar(cx, cy, radius, toAngle(activeTemp)) : null;
+  const centerStatus = isLuxActive ? dp.status_lux : isHeatingDhw ? dp.status_heating : dp.status_standby;
+  const rangeStr = targetLow != null && targetHigh != null ? `${fmtNum(targetLow, 0)}\u2013${fmtNum(targetHigh, 0)}` : fmtNum(bt7Temp, 1);
   const blockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
   const blockedItems = blockers.filter((b) => b.status === "blocked");
   const immersionWarn = blockers.find((b) => b.id === "immersion_limit" && b.status === "warning");
@@ -439,20 +455,13 @@ function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
     pillClass = "warning";
     pillText = dp.ready_compressor_only;
   }
-  const boostBtnHtml = dhw.entity_id ? `<button class="nd-btn lux full-width ${isLuxActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhw.entity_id)}" data-kind="${escapeHtml(dhw.kind || "water_heater")}" data-active="${isLuxActive ? "true" : "false"}">${escapeHtml(isLuxActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost)}</button>` : "";
-  const comfortPillsHtml = comfortEid && comfortOptions.length ? `
-        <div class="dhw-pills" style="margin-top:8px;">
-          ${comfortOptions.map((opt) => {
-    const isCur = String(opt).toUpperCase() === String(comfortMode).toUpperCase();
-    return `<button class="dhw-pill ${isCur ? "active" : ""}" data-action="dhw-comfort" data-entity="${escapeHtml(comfortEid)}" data-option="${escapeHtml(opt)}">${escapeHtml(opt)}</button>`;
-  }).join("")}
-        </div>
-      ` : "";
-  const tempCardAttrs = historyEntity ? `class="dhw-center clickable" data-more-info="${escapeHtml(historyEntity)}" title="${escapeHtml(dp.history_tooltip)}"` : `class="dhw-center"`;
+  const boostLabel = dhwPending ? dp.sending : isLuxActive ? tr.controls.dhw_boost_active : tr.controls.dhw_boost;
+  const boostBtnHtml = dhw.entity_id ? `<button class="nd-btn lux full-width ${isLuxActive ? "active" : ""}" data-action="dhw-boost" data-entity="${escapeHtml(dhw.entity_id)}" data-kind="${escapeHtml(dhw.kind || "water_heater")}" data-active="${isLuxActive ? "true" : "false"}" ${dhwPending ? "disabled" : ""}>${escapeHtml(boostLabel)}</button>` : "";
+  const historyAttrs = historyEntity ? `clickable" data-more-info="${escapeHtml(historyEntity)}" title="${escapeHtml(dp.history_tooltip)}"` : `"`;
   return `
     <div class="modal-backdrop" data-action="close-dhw-modal">
       <div class="modal-card dhw-modal" onclick="event.stopPropagation()">
-        <div class="header" style="margin-bottom:10px;">
+        <div class="header" style="margin-bottom:4px;">
           <div class="title-wrap">
             <div class="title">${escapeHtml(dp.title)}</div>
           </div>
@@ -462,21 +471,22 @@ function renderDhwMicroDashboard({ attrs, hass, lang, tr }) {
           </div>
         </div>
 
-        <div class="chart-box">
-          <div ${tempCardAttrs}>
-            <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
-            <div class="dhw-temp-main">${fmtNum(bt7Temp, 1)}<span class="kpi-unit">\xB0C</span></div>
-            <div class="kpi-sub">${escapeHtml(dp.history_hint)}</div>
-          </div>
-          ${rangeBarHtml}
+        <div class="dhw-top-temp ${historyAttrs}>
+          <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
+          <div class="dhw-top-temp-val">${fmtNum(bt7Temp, 1, " \xB0C")}</div>
         </div>
 
-        <div class="chart-box">
-          <div class="dhw-config-row">
-            <span>${escapeHtml(dp.mode_label)}: <strong>${escapeHtml(opModeLabel)}</strong></span>
-            ${comfortMode ? `<span>${escapeHtml(dp.comfort_short)}: <strong>${escapeHtml(comfortMode)}</strong></span>` : ""}
+        <div class="dhw-dial-wrap">
+          <svg class="dhw-dial-svg" viewBox="0 0 240 212" aria-label="${escapeHtml(dp.title)}">
+            <path d="${trackD}" fill="none" stroke="rgba(148, 163, 184, 0.22)" stroke-width="15" stroke-linecap="round" />
+            ${activeArcD ? `<path d="${activeArcD}" fill="none" stroke="${isLuxActive ? "#f59e0b" : "#b45309"}" stroke-width="15" stroke-linecap="round" />` : ""}
+            ${knobPos ? `<circle cx="${knobPos.x.toFixed(1)}" cy="${knobPos.y.toFixed(1)}" r="7.5" fill="#ffffff" stroke="${isLuxActive ? "#f59e0b" : "#d97706"}" stroke-width="3" />` : ""}
+          </svg>
+          <div class="dhw-dial-center ${historyAttrs}>
+            <div class="dhw-dial-status">${escapeHtml(centerStatus)}</div>
+            <div class="dhw-dial-range">${escapeHtml(rangeStr)}<span class="kpi-unit">\xB0C</span></div>
+            ${comfortMode ? `<div class="dhw-dial-profile">${escapeHtml(dp.comfort_short)}: ${escapeHtml(comfortMode)}</div>` : ""}
           </div>
-          ${comfortPillsHtml}
         </div>
 
         ${boostBtnHtml ? `<div style="margin-bottom:8px;">${boostBtnHtml}</div>` : ""}
@@ -725,6 +735,7 @@ function renderDhwTankChart(history, targetLow, targetHigh, tr) {
 function renderDiagnosticsPanel({
   attrs,
   companions,
+  hass,
   lang,
   tr,
   activeTab
@@ -932,9 +943,25 @@ function renderDiagnosticsPanel({
                   </div>
                 `;
     }).join("");
+    const comfortEid = dhw.comfort_select_entity_id || (dhw.kind === "select" ? dhw.entity_id : null);
+    const comfortState = comfortEid ? hass?.states?.[comfortEid] : null;
+    const comfortMode = comfortState?.state ?? dhw.comfort_mode ?? "";
+    const comfortOptions = Array.isArray(comfortState?.attributes?.options) ? comfortState.attributes.options : Array.isArray(dhw.comfort_options) ? dhw.comfort_options : [];
+    const comfortPillsHtml = comfortEid && comfortOptions.length ? `
+                  <div class="chart-box" style="margin-bottom:10px;">
+                    <div class="kpi-label" style="margin-bottom:6px;">${escapeHtml(dp.comfort_mode || "Comfort Mode (Reg 47041)")}</div>
+                    <div class="dhw-pills">
+                      ${comfortOptions.map((opt2) => {
+      const isCur = String(opt2).toUpperCase() === String(comfortMode).toUpperCase();
+      return `<button class="dhw-pill ${isCur ? "active" : ""}" data-action="dhw-comfort" data-entity="${escapeHtml(comfortEid)}" data-option="${escapeHtml(opt2)}">${escapeHtml(opt2)}</button>`;
+    }).join("")}
+                    </div>
+                  </div>
+                ` : "";
     return `
               <div class="section-title">${escapeHtml(dp.debug_section_title || "Hot Water (DHW) Tank Diagnostics")}</div>
               ${renderDhwTankChart(attrs.history_24h, dhw.target_temp_low, dhw.target_temp_high, tr)}
+              ${comfortPillsHtml}
               ${blockersHtml ? `<div class="chart-box blocker-list">${blockersHtml}</div>` : ""}
               ${historyButtons ? `<div class="btn-row" style="margin-bottom:14px;">${historyButtons}</div>` : ""}
             `;
@@ -1409,23 +1436,63 @@ var CARD_STYLES = `
     padding: 18px;
   }
   .dhw-modal {
-    max-width: 400px;
+    max-width: 380px;
   }
-  .dhw-center {
+  .dhw-top-temp {
     text-align: center;
-    padding: 8px 10px 6px;
+    padding: 4px 10px;
     border-radius: 10px;
     border: 1px solid transparent;
+    width: fit-content;
+    margin: 0 auto 2px;
   }
-  .dhw-temp-main {
-    font-size: 36px;
+  .dhw-top-temp-val {
+    font-size: 20px;
     font-weight: 700;
-    line-height: 1.15;
+    margin-top: 2px;
+    font-variant-numeric: tabular-nums;
+  }
+  .dhw-dial-wrap {
+    position: relative;
+    width: 240px;
+    height: 212px;
+    margin: 0 auto 10px;
+  }
+  .dhw-dial-svg {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .dhw-dial-center {
+    position: absolute;
+    inset: 38px 36px 26px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    border-radius: 50%;
+    border: 1px solid transparent;
+  }
+  .dhw-dial-status {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--nd-muted);
+    margin-bottom: 2px;
+  }
+  .dhw-dial-range {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.1;
     font-variant-numeric: tabular-nums;
     display: inline-flex;
     align-items: baseline;
-    gap: 4px;
-    margin: 4px 0 2px;
+    gap: 3px;
+  }
+  .dhw-dial-profile {
+    font-size: 11px;
+    color: var(--nd-muted);
+    margin-top: 6px;
   }
   .icon-btn {
     width: 32px;
@@ -1577,6 +1644,9 @@ var NibeDebugCard = class extends HTMLElement {
     this._activeTab = "temps";
     this._modalOpen = false;
     this._dhwModalOpen = false;
+    this._dhwBoostPending = false;
+    this._dhwPendingTimer = null;
+    this._lastDhwModeKey = null;
     this._lastRenderSig = null;
   }
   static getConfigElement() {
@@ -1616,6 +1686,7 @@ var NibeDebugCard = class extends HTMLElement {
       this._activeTab,
       this._modalOpen ? "1" : "0",
       this._dhwModalOpen ? "1" : "0",
+      this._dhwBoostPending ? "1" : "0",
       entityId || "",
       stateObj?.state || "",
       stateObj?.last_updated || "",
@@ -1632,6 +1703,18 @@ var NibeDebugCard = class extends HTMLElement {
     if (this.shadowRoot?.activeElement?.tagName === "INPUT") {
       return;
     }
+    const entityId = this._resolveEntityId();
+    const dhwBoost = entityId ? hass?.states?.[entityId]?.attributes?.dhw_boost : null;
+    const dhwEid = dhwBoost?.entity_id;
+    const modeKey = dhwEid ? String(hass?.states?.[dhwEid]?.state ?? "") : "";
+    if (this._dhwBoostPending && this._lastDhwModeKey !== null && modeKey && modeKey !== this._lastDhwModeKey) {
+      this._dhwBoostPending = false;
+      if (this._dhwPendingTimer) {
+        clearTimeout(this._dhwPendingTimer);
+        this._dhwPendingTimer = null;
+      }
+    }
+    if (modeKey) this._lastDhwModeKey = modeKey;
     const sig = this._computeRenderSignature(hass);
     if (sig === this._lastRenderSig) {
       return;
@@ -1716,6 +1799,15 @@ var NibeDebugCard = class extends HTMLElement {
           const kind = el.getAttribute("data-kind");
           const isActive = el.getAttribute("data-active") === "true";
           if (eid && this._hass) {
+            this._dhwBoostPending = true;
+            if (this._dhwPendingTimer) clearTimeout(this._dhwPendingTimer);
+            this._dhwPendingTimer = setTimeout(() => {
+              this._dhwBoostPending = false;
+              this._dhwPendingTimer = null;
+              if (this._hass) this.render();
+            }, 12e3);
+            this._dhwPendingTimer?.unref?.();
+            this.render();
             if (kind === "water_heater") {
               this._hass.callService("water_heater", "set_operation_mode", {
                 entity_id: eid,
@@ -1907,6 +1999,7 @@ var NibeDebugCard = class extends HTMLElement {
     const fullPanel = renderDiagnosticsPanel({
       attrs,
       companions,
+      hass: this._hass,
       lang,
       tr,
       activeTab: this._activeTab
@@ -1943,7 +2036,7 @@ var NibeDebugCard = class extends HTMLElement {
           </div>
         </div>
       ` : ""}
-      ${this._dhwModalOpen ? renderDhwMicroDashboard({ attrs, hass: this._hass, lang, tr }) : ""}
+      ${this._dhwModalOpen ? renderDhwMicroDashboard({ attrs, hass: this._hass, lang, tr, dhwPending: this._dhwBoostPending }) : ""}
     `;
     this._bindEvents(attrs);
     const modalEl = this.shadowRoot.querySelector?.(".modal-card");

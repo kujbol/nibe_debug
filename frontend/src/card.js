@@ -24,6 +24,9 @@ export class NibeDebugCard extends HTMLElement {
     this._activeTab = "temps";
     this._modalOpen = false;
     this._dhwModalOpen = false;
+    this._dhwBoostPending = false;
+    this._dhwPendingTimer = null;
+    this._lastDhwModeKey = null;
     this._lastRenderSig = null;
   }
 
@@ -70,6 +73,7 @@ export class NibeDebugCard extends HTMLElement {
       this._activeTab,
       this._modalOpen ? "1" : "0",
       this._dhwModalOpen ? "1" : "0",
+      this._dhwBoostPending ? "1" : "0",
       entityId || "",
       stateObj?.state || "",
       stateObj?.last_updated || "",
@@ -87,6 +91,19 @@ export class NibeDebugCard extends HTMLElement {
     if (this.shadowRoot?.activeElement?.tagName === "INPUT") {
       return;
     }
+    const entityId = this._resolveEntityId();
+    const dhwBoost = entityId ? hass?.states?.[entityId]?.attributes?.dhw_boost : null;
+    const dhwEid = dhwBoost?.entity_id;
+    const modeKey = dhwEid ? String(hass?.states?.[dhwEid]?.state ?? "") : "";
+    if (this._dhwBoostPending && this._lastDhwModeKey !== null && modeKey && modeKey !== this._lastDhwModeKey) {
+      this._dhwBoostPending = false;
+      if (this._dhwPendingTimer) {
+        clearTimeout(this._dhwPendingTimer);
+        this._dhwPendingTimer = null;
+      }
+    }
+    if (modeKey) this._lastDhwModeKey = modeKey;
+
     const sig = this._computeRenderSignature(hass);
     if (sig === this._lastRenderSig) {
       return;
@@ -176,6 +193,16 @@ export class NibeDebugCard extends HTMLElement {
           const kind = el.getAttribute("data-kind");
           const isActive = el.getAttribute("data-active") === "true";
           if (eid && this._hass) {
+            this._dhwBoostPending = true;
+            if (this._dhwPendingTimer) clearTimeout(this._dhwPendingTimer);
+            this._dhwPendingTimer = setTimeout(() => {
+              this._dhwBoostPending = false;
+              this._dhwPendingTimer = null;
+              if (this._hass) this.render();
+            }, 12000);
+            this._dhwPendingTimer?.unref?.();
+            this.render();
+
             if (kind === "water_heater") {
               this._hass.callService("water_heater", "set_operation_mode", {
                 entity_id: eid,
@@ -404,6 +431,7 @@ export class NibeDebugCard extends HTMLElement {
     const fullPanel = renderDiagnosticsPanel({
       attrs,
       companions,
+      hass: this._hass,
       lang,
       tr,
       activeTab: this._activeTab,
@@ -451,7 +479,7 @@ export class NibeDebugCard extends HTMLElement {
       }
       ${
         this._dhwModalOpen
-          ? renderDhwMicroDashboard({ attrs, hass: this._hass, lang, tr })
+          ? renderDhwMicroDashboard({ attrs, hass: this._hass, lang, tr, dhwPending: this._dhwBoostPending })
           : ""
       }
     `;
