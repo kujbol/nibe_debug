@@ -27,6 +27,8 @@ SERVICE_ENABLE_ENTITIES = "enable_recommended_entities"
 SERVICE_GENERATE_LOG_SET = "generate_log_set"
 SERVICE_SAVE_BASELINE = "save_baseline"
 SERVICE_CLEAR_BASELINE = "clear_baseline"
+SERVICE_SELECT_BASELINE = "select_baseline"
+SERVICE_DELETE_BASELINE = "delete_baseline"
 
 try:
     from homeassistant.components.http import StaticPathConfig
@@ -175,12 +177,38 @@ def _register_services(hass: HomeAssistant) -> None:
 
     if not hass.services.has_service(DOMAIN, SERVICE_SAVE_BASELINE):
 
-        async def _handle_save_baseline(_call: ServiceCall) -> None:
+        async def _handle_save_baseline(call: ServiceCall) -> None:
+            name = call.data.get("name")
             for coord in hass.data.get(DOMAIN, {}).values():
                 if isinstance(coord, NibeDebugCoordinator):
-                    await coord.async_save_baseline(trigger="service")
+                    await coord.async_save_baseline(
+                        trigger="service",
+                        name=str(name) if name is not None else None,
+                    )
 
         hass.services.async_register(DOMAIN, SERVICE_SAVE_BASELINE, _handle_save_baseline)
+
+    if not hass.services.has_service(DOMAIN, SERVICE_SELECT_BASELINE):
+
+        async def _handle_select_baseline(call: ServiceCall) -> None:
+            baseline_id = str(call.data.get("baseline_id", ""))
+            for coord in hass.data.get(DOMAIN, {}).values():
+                if isinstance(coord, NibeDebugCoordinator):
+                    await coord.async_select_baseline(baseline_id)
+
+        hass.services.async_register(DOMAIN, SERVICE_SELECT_BASELINE, _handle_select_baseline)
+
+    if not hass.services.has_service(DOMAIN, SERVICE_DELETE_BASELINE):
+
+        async def _handle_delete_baseline(call: ServiceCall) -> None:
+            baseline_id = call.data.get("baseline_id")
+            for coord in hass.data.get(DOMAIN, {}).values():
+                if isinstance(coord, NibeDebugCoordinator):
+                    await coord.async_delete_baseline(
+                        str(baseline_id) if baseline_id is not None else None
+                    )
+
+        hass.services.async_register(DOMAIN, SERVICE_DELETE_BASELINE, _handle_delete_baseline)
 
     if not hass.services.has_service(DOMAIN, SERVICE_CLEAR_BASELINE):
 

@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.3.10";
+var CARD_VERSION = "0.4.0";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -100,15 +100,22 @@ var I18N = {
       flow_wait: "Flow / Pump waiting",
       hm_check: "NIBE Heat Meter match",
       collecting: "Collecting 24h delta...",
-      save_btn: "Save Baseline (Day 1)",
-      clear_btn: "Reset Baseline",
-      progress_hint: "Run 24h read-only first, then click Save Baseline (or turn on Smart Optimizer to auto-save).",
+      name_placeholder: "Snapshot name (e.g. Curve 3)",
+      save_btn: "Save Snapshot",
+      clear_btn: "Reset All",
+      delete_btn: "Delete",
+      select_label: "Compare with",
+      progress_hint: "Run 24h read-only first, then click Save Snapshot (or turn on Smart Optimizer to auto-save).",
       before: "Baseline",
       after: "Current",
       delta: "Change",
       headline: "Weather-normalized change",
       weather_ctx: "Avg BT1",
+      weather_close: "Similar weather",
+      weather_moderate: "Weather differs",
+      weather_divergent: "Large temp gap",
       metrics: {
+        avg_outdoor_c: "Avg Outdoor BT1 (\xB0C)",
         el_kwh_per_hdd: "El. kWh / HDD",
         cop_24h: "24h COP",
         avg_carnot_efficiency_pct: "Carnot Eff. %",
@@ -210,15 +217,22 @@ var I18N = {
       flow_wait: "Oczekiwanie na przep\u0142yw",
       hm_check: "Zgodno\u015B\u0107 z licznikiem NIBE",
       collecting: "Zbieranie delty 24h...",
-      save_btn: "Zapisz Baseline (Dzie\u0144 1)",
-      clear_btn: "Wyczy\u015B\u0107 Baseline",
-      progress_hint: "Zbierz najpierw 24h bez zmian, potem kliknij Zapisz Baseline (lub w\u0142\u0105cz Optymalizator, aby zapisa\u0142 si\u0119 automatycznie).",
+      name_placeholder: "Nazwa punktu (np. Krzywa 3)",
+      save_btn: "Zapisz punkt",
+      clear_btn: "Wyczy\u015B\u0107 wszystko",
+      delete_btn: "Usu\u0144",
+      select_label: "Por\xF3wnaj z",
+      progress_hint: "Zbierz najpierw 24h bez zmian, potem kliknij Zapisz punkt (lub w\u0142\u0105cz Optymalizator, aby zapisa\u0142 si\u0119 automatycznie).",
       before: "Baseline",
       after: "Obecnie",
       delta: "Zmiana",
       headline: "Zmiana skorygowana o pogod\u0119",
       weather_ctx: "\u015Ar. BT1",
+      weather_close: "Zbli\u017Cona pogoda",
+      weather_moderate: "R\xF3\u017Cnica pogody",
+      weather_divergent: "Du\u017Ca r\xF3\u017Cnica temp.",
       metrics: {
+        avg_outdoor_c: "\u015Ar. temp. zewn. BT1 (\xB0C)",
         el_kwh_per_hdd: "kWh el. / HDD",
         cop_24h: "COP 24h",
         avg_carnot_efficiency_pct: "Sprawno\u015B\u0107 Carnota %",
@@ -503,6 +517,8 @@ function renderDiagnosticsPanel({
   const opt = attrs.optimizer || {};
   const cal = attrs.calibration || {};
   const comp = attrs.baseline_comparison || null;
+  const savedBaselines = Array.isArray(attrs.saved_baselines) ? attrs.saved_baselines : [];
+  const selectedBaselineId = attrs.selected_baseline_id || comp?.baseline_id || (savedBaselines[0]?.id ?? "");
   const busHealthy = !ready.bus_saturated;
   const logSetCount = ready.log_set_enabled ?? 0;
   const logSetTotal = ready.log_set_total ?? 20;
@@ -511,11 +527,27 @@ function renderDiagnosticsPanel({
     const hmText = cal.agreement_pct != null ? `${fmtNum(cal.agreement_pct, 0, "%")} (${fmtNum(cal.calculated_th_kwh, 1)} / ${fmtNum(cal.nibe_hm_th_kwh, 1)} kWh)` : val.collecting;
     const compRows = comp?.metrics ? Object.values(comp.metrics).map((m) => {
       const label = val.metrics[m.key] || m.key;
-      const dec = m.key === "starts_24h" ? 0 : m.key.includes("pct") ? 1 : 2;
-      const dStr = m.delta == null ? "\u2014" : `${m.delta > 0 ? "+" : ""}${Number(m.delta).toFixed(dec)}${m.pct_change != null ? ` (${m.pct_change > 0 ? "+" : ""}${m.pct_change}%)` : ""}`;
+      const dec = m.key === "starts_24h" ? 0 : m.key.includes("pct") || m.key === "avg_outdoor_c" ? 1 : 2;
+      const unit = m.key === "avg_outdoor_c" ? " \xB0C" : "";
+      const dStr = m.delta == null ? "\u2014" : `${m.delta > 0 ? "+" : ""}${Number(m.delta).toFixed(dec)}${unit}${m.pct_change != null ? ` (${m.pct_change > 0 ? "+" : ""}${m.pct_change}%)` : ""}`;
       const cls = m.improved === true ? "delta-good" : m.improved === false ? "delta-bad" : "";
-      return `<tr><td>${escapeHtml(label)}</td><td>${fmtNum(m.baseline, dec)}</td><td>${fmtNum(m.current, dec)}</td><td class="${cls}">${escapeHtml(dStr)}</td></tr>`;
+      return `<tr><td>${escapeHtml(label)}</td><td>${fmtNum(m.baseline, dec, unit.trim())}</td><td>${fmtNum(m.current, dec, unit.trim())}</td><td class="${cls}">${escapeHtml(dStr)}</td></tr>`;
     }).join("") : "";
+    const rangeTxt = (lo, hi) => lo != null && hi != null ? ` [${fmtNum(lo, 1)}..${fmtNum(hi, 1)}\xB0C]` : "";
+    const matchBadge = comp?.weather_match === "close" ? `<span class="delta-good">${escapeHtml(val.weather_close)}</span>` : comp?.weather_match === "moderate" ? `<span style="color:var(--nd-amber);font-weight:700;">${escapeHtml(val.weather_moderate)}</span>` : comp?.weather_match === "divergent" ? `<span class="delta-bad">${escapeHtml(val.weather_divergent)}</span>` : "";
+    const baselineSelectHtml = savedBaselines.length ? `
+        <div class="baseline-bar">
+          <span style="font-size:12px;color:var(--nd-muted);">${escapeHtml(val.select_label)}:</span>
+          <select class="nd-select" id="nd-baseline-select">
+            ${savedBaselines.map((b) => {
+      const label = `${b.name || b.id} (${fmtNum(b.avg_outdoor_c, 1, "\xB0C")}, COP ${fmtNum(b.cop_24h, 2)})`;
+      return `<option value="${escapeHtml(b.id)}" ${b.id === selectedBaselineId ? "selected" : ""}>${escapeHtml(label)}</option>`;
+    }).join("")}
+          </select>
+          <button class="nd-btn" data-action="delete-baseline" data-baseline-id="${escapeHtml(selectedBaselineId)}">${escapeHtml(val.delete_btn)}</button>
+          ${savedBaselines.length > 1 ? `<button class="nd-btn" data-action="clear-baseline">${escapeHtml(val.clear_btn)}</button>` : ""}
+        </div>
+      ` : "";
     return `
       <div class="section-title">${escapeHtml(val.title)}</div>
       <div class="chart-box">
@@ -526,18 +558,19 @@ function renderDiagnosticsPanel({
             \xB7 <span style="color:${cal.flow_sensor_ok ? "var(--nd-accent)" : "var(--nd-muted)"}">${escapeHtml(cal.flow_sensor_ok ? val.flow_ok : val.flow_wait)}</span>
             <div>${escapeHtml(val.hm_check)}: <strong>${escapeHtml(hmText)}</strong></div>
           </div>
-          <div class="btn-row">
-            <button class="nd-btn primary" data-action="save-baseline" data-entity="${escapeHtml(companions.saveBaselineButton?.entity_id || "")}">${escapeHtml(val.save_btn)}</button>
-            ${comp ? `<button class="nd-btn" data-action="clear-baseline">${escapeHtml(val.clear_btn)}</button>` : ""}
-          </div>
         </div>
+        <div class="baseline-bar">
+          <input type="text" id="nd-baseline-name" class="nd-text-input" placeholder="${escapeHtml(val.name_placeholder)}" maxlength="48" />
+          <button class="nd-btn primary" data-action="save-baseline" data-entity="${escapeHtml(companions.saveBaselineButton?.entity_id || "")}">${escapeHtml(val.save_btn)}</button>
+        </div>
+        ${baselineSelectHtml}
         ${comp ? `
           <div style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
-            <span>${escapeHtml(val.weather_ctx)}: ${fmtNum(comp.baseline_outdoor_c, 1, "\xB0C")} (${fmtNum(comp.baseline_sample_hours, 1, "h")}) \u2192 ${fmtNum(comp.current_outdoor_c, 1, "\xB0C")} (${fmtNum(comp.current_sample_hours, 1, "h")})</span>
+            <span>${escapeHtml(val.weather_ctx)}: ${fmtNum(comp.baseline_outdoor_c, 1, "\xB0C")}${escapeHtml(rangeTxt(comp.baseline_min_outdoor_c, comp.baseline_max_outdoor_c))} (${fmtNum(comp.baseline_sample_hours, 1, "h")}) \u2192 ${fmtNum(comp.current_outdoor_c, 1, "\xB0C")}${escapeHtml(rangeTxt(comp.current_min_outdoor_c, comp.current_max_outdoor_c))} (${fmtNum(comp.current_sample_hours, 1, "h")})${matchBadge ? ` \xB7 ${matchBadge}` : ""}</span>
             ${comp.headline_savings_pct != null ? `<span>${escapeHtml(val.headline)}: <strong class="${comp.headline_savings_pct >= 0 ? "delta-good" : "delta-bad"}">${comp.headline_savings_pct > 0 ? "-" : "+"}${Math.abs(comp.headline_savings_pct).toFixed(1)}%</strong></span>` : ""}
           </div>
           <table class="cmp-table">
-            <thead><tr><th></th><th>${escapeHtml(val.before)}</th><th>${escapeHtml(val.after)}</th><th>${escapeHtml(val.delta)}</th></tr></thead>
+            <thead><tr><th></th><th>${escapeHtml(comp.baseline_name || val.before)}</th><th>${escapeHtml(val.after)}</th><th>${escapeHtml(val.delta)}</th></tr></thead>
             <tbody>${compRows}</tbody>
           </table>
         ` : `<div style="font-size:12px;color:var(--nd-muted);">${escapeHtml(val.progress_hint)} (${fmtNum(e24.sample_hours ?? 0, 1, "h")} / 24h)</div>`}
@@ -1050,6 +1083,32 @@ var CARD_STYLES = `
   }
   .control-row:last-child { border-bottom: none; }
 
+  .baseline-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .nd-text-input,
+  .nd-select {
+    background: var(--nd-surface);
+    color: var(--nd-text);
+    border: 1px solid var(--nd-border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 12px;
+    font-family: inherit;
+  }
+  .nd-text-input {
+    flex: 1 1 160px;
+    min-width: 120px;
+  }
+  .nd-select {
+    flex: 1 1 200px;
+    min-width: 150px;
+  }
+
   .toggle {
     width: 38px;
     height: 20px;
@@ -1144,6 +1203,8 @@ var NibeDebugCard = class extends HTMLElement {
       stateObj?.state || "",
       stateObj?.last_updated || "",
       stateObj?.attributes?.updated_at || "",
+      stateObj?.attributes?.selected_baseline_id || "",
+      Array.isArray(stateObj?.attributes?.saved_baselines) ? stateObj.attributes.saved_baselines.length : 0,
       dhwBoostEid ? `${dhwBoostEid}:${dhwBoostState?.state || ""}:${dhwBoostState?.last_updated || ""}` : "",
       compParts
     ].join("::");
@@ -1187,13 +1248,24 @@ var NibeDebugCard = class extends HTMLElement {
         } else if (action === "download-logset") {
           downloadLogSetFile(attrs.log_set_content || "");
         } else if (action === "save-baseline") {
+          const nameInput = root.getElementById?.("nd-baseline-name");
+          const name = nameInput?.value?.trim();
           const entityId = el.getAttribute("data-entity");
           if (this._hass) {
-            if (entityId) {
+            if (!name && entityId) {
               this._hass.callService("button", "press", { entity_id: entityId });
             } else {
-              this._hass.callService("nibe_debug", "save_baseline", {});
+              this._hass.callService("nibe_debug", "save_baseline", name ? { name } : {});
             }
+          }
+        } else if (action === "delete-baseline") {
+          const baselineId = el.getAttribute("data-baseline-id");
+          if (this._hass) {
+            this._hass.callService(
+              "nibe_debug",
+              "delete_baseline",
+              baselineId ? { baseline_id: baselineId } : {}
+            );
           }
         } else if (action === "clear-baseline") {
           if (this._hass) {
@@ -1250,6 +1322,16 @@ var NibeDebugCard = class extends HTMLElement {
         }
       });
     });
+    const baseSelect = root.getElementById?.("nd-baseline-select");
+    if (baseSelect) {
+      baseSelect.addEventListener("change", () => {
+        if (this._hass && baseSelect.value) {
+          this._hass.callService("nibe_debug", "select_baseline", {
+            baseline_id: baseSelect.value
+          });
+        }
+      });
+    }
     root.querySelectorAll("input.nd-num").forEach((input) => {
       input.addEventListener("change", () => {
         const entityId = input.getAttribute("data-entity");

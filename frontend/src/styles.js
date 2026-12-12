@@ -386,6 +386,32 @@ export const CARD_STYLES = `
   }
   .control-row:last-child { border-bottom: none; }
 
+  .baseline-bar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .nd-text-input,
+  .nd-select {
+    background: var(--nd-surface);
+    color: var(--nd-text);
+    border: 1px solid var(--nd-border);
+    border-radius: 8px;
+    padding: 6px 8px;
+    font-size: 12px;
+    font-family: inherit;
+  }
+  .nd-text-input {
+    flex: 1 1 160px;
+    min-width: 120px;
+  }
+  .nd-select {
+    flex: 1 1 200px;
+    min-width: 150px;
+  }
+
   .toggle {
     width: 38px;
     height: 20px;

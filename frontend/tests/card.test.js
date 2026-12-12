@@ -33,14 +33,28 @@ describe("Frontend Card - NibeDebugCard", () => {
             cycles_24h: { starts_24h: 6, avg_run_min_24h: 120, defrosts_24h: 2, defrost_time_pct_24h: 1.5 },
             extra_metrics: { carnot_efficiency_pct: 47.5, evaporator_depression: 4.1, dhw_decay_c_per_h: 0.45, cheap_share_pct: 68.0, cost_per_kwh_th: 0.21 },
             calibration: { status: "calibrated", agreement_pct: 96.5, nibe_hm_th_kwh: 56.0, calculated_th_kwh: 54.0, power_source: "eb101_current", flow_sensor_ok: true },
+            saved_baselines: [
+              { id: "snap_1", name: "Dzień 1", avg_outdoor_c: 2.0, cop_24h: 3.1 },
+              { id: "snap_2", name: "Krzywa 3", avg_outdoor_c: 1.0, cop_24h: 3.72 },
+            ],
+            selected_baseline_id: "snap_1",
             baseline_comparison: {
+              baseline_id: "snap_1",
+              baseline_name: "Dzień 1",
               captured_at: "2026-12-09T08:00:00+01:00",
               baseline_outdoor_c: 2.0,
               current_outdoor_c: 1.0,
+              baseline_min_outdoor_c: -0.5,
+              baseline_max_outdoor_c: 4.5,
+              current_min_outdoor_c: -1.5,
+              current_max_outdoor_c: 3.5,
+              outdoor_delta_c: -1.0,
+              weather_match: "close",
               baseline_sample_hours: 24.0,
               current_sample_hours: 24.0,
               headline_savings_pct: 18.5,
               metrics: {
+                avg_outdoor_c: { key: "avg_outdoor_c", baseline: 2.0, current: 1.0, delta: -1.0, pct_change: null, improved: null, higher_is_better: null },
                 el_kwh_per_hdd: { key: "el_kwh_per_hdd", baseline: 1.2, current: 0.98, delta: -0.22, pct_change: -18.3, improved: true },
                 cop_24h: { key: "cop_24h", baseline: 3.1, current: 3.72, delta: 0.62, pct_change: 20.0, improved: true },
               },
@@ -68,6 +82,9 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.ok(html.includes("Woda CO"));
     assert.ok(html.includes("78 %"));
     assert.ok(html.includes("Walidacja pomiaru"));
+    assert.ok(html.includes('id="nd-baseline-select"'));
+    assert.ok(html.includes("Śr. temp. zewn. BT1"));
+    assert.ok(html.includes("Zbliżona pogoda"));
     assert.ok(html.includes("-18.5%"));
     assert.ok(html.includes("Obniż próg grzałki"));
     assert.ok(html.includes("Pobierz LOG.SET"));

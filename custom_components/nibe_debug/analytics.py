@@ -1099,8 +1099,9 @@ def compute_health_score(
     return score, "optimal"
 
 
-_BASELINE_METRIC_RULES: tuple[tuple[str, bool], ...] = (
-    # (key, higher_is_better)
+_BASELINE_METRIC_RULES: tuple[tuple[str, bool | None], ...] = (
+    # (key, higher_is_better; None = neutral context metric)
+    ("avg_outdoor_c", None),
     ("el_kwh_per_hdd", False),
     ("cop_24h", True),
     ("avg_carnot_efficiency_pct", True),
@@ -1133,10 +1134,11 @@ def compute_baseline_comparison(
 
         if b_val is not None and c_val is not None:
             delta = round(c_val - b_val, 3)
-            if abs(b_val) > 1e-6:
-                pct_change = round(((c_val - b_val) / abs(b_val)) * 100.0, 1)
-            if abs(delta) > 1e-4:
-                improved = (delta > 0) if higher_is_better else (delta < 0)
+            if higher_is_better is not None:
+                if abs(b_val) > 1e-6:
+                    pct_change = round(((c_val - b_val) / abs(b_val)) * 100.0, 1)
+                if abs(delta) > 1e-4:
+                    improved = (delta > 0) if higher_is_better else (delta < 0)
 
         metrics_out[key] = {
             "key": key,
@@ -1167,13 +1169,35 @@ def compute_baseline_comparison(
             ((cop_m["current"] - cop_m["baseline"]) / cop_m["baseline"]) * 100.0, 1
         )
 
+    b_out = baseline.get("avg_outdoor_c")
+    c_out = current.get("avg_outdoor_c")
+    outdoor_delta_c: float | None = None
+    weather_match: str | None = None
+    if isinstance(b_out, (int, float)) and isinstance(c_out, (int, float)):
+        outdoor_delta_c = round(float(c_out) - float(b_out), 1)
+        abs_diff = abs(outdoor_delta_c)
+        if abs_diff <= 2.0:
+            weather_match = "close"
+        elif abs_diff <= 5.0:
+            weather_match = "moderate"
+        else:
+            weather_match = "divergent"
+
     return {
+        "baseline_id": baseline.get("id"),
+        "baseline_name": baseline.get("name"),
         "captured_at": baseline.get("captured_at"),
         "trigger": baseline.get("trigger", "manual"),
         "baseline_sample_hours": baseline.get("sample_hours"),
         "current_sample_hours": current.get("sample_hours"),
-        "baseline_outdoor_c": baseline.get("avg_outdoor_c"),
-        "current_outdoor_c": current.get("avg_outdoor_c"),
+        "baseline_outdoor_c": b_out,
+        "current_outdoor_c": c_out,
+        "baseline_min_outdoor_c": baseline.get("min_outdoor_c"),
+        "baseline_max_outdoor_c": baseline.get("max_outdoor_c"),
+        "current_min_outdoor_c": current.get("min_outdoor_c"),
+        "current_max_outdoor_c": current.get("max_outdoor_c"),
+        "outdoor_delta_c": outdoor_delta_c,
+        "weather_match": weather_match,
         "headline_savings_pct": headline_savings_pct,
         "metrics": metrics_out,
     }

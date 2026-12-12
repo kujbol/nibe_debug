@@ -15,8 +15,34 @@ generate_log_set:
 
 save_baseline:
   name: Save Baseline Snapshot
-  description: Freezes current 24h rolling metrics as the Day-1 Before/After baseline for weather-normalized comparison.
+  description: Freezes current 24h rolling metrics as a named baseline point for apples-to-apples comparison.
+  fields:
+    name:
+      name: Snapshot Name
+      description: Optional label for this baseline point (e.g. "Day 1 Stock" or "Curve 3").
+      example: "No Night Setback"
+      selector:
+        text:
+
+select_baseline:
+  name: Select Baseline Snapshot
+  description: Switch which saved baseline snapshot is compared against current 24h metrics.
+  fields:
+    baseline_id:
+      name: Baseline ID
+      required: true
+      selector:
+        text:
+
+delete_baseline:
+  name: Delete Baseline Snapshot
+  description: Delete one saved baseline snapshot by ID.
+  fields:
+    baseline_id:
+      name: Baseline ID
+      selector:
+        text:
 
 clear_baseline:
-  name: Clear Baseline Snapshot
-  description: Clears the saved baseline snapshot so you can capture a fresh baseline window.
+  name: Clear All Baseline Snapshots
+  description: Clears all saved baseline snapshots.

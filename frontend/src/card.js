@@ -68,6 +68,8 @@ export class NibeDebugCard extends HTMLElement {
       stateObj?.state || "",
       stateObj?.last_updated || "",
       stateObj?.attributes?.updated_at || "",
+      stateObj?.attributes?.selected_baseline_id || "",
+      Array.isArray(stateObj?.attributes?.saved_baselines) ? stateObj.attributes.saved_baselines.length : 0,
       dhwBoostEid ? `${dhwBoostEid}:${dhwBoostState?.state || ""}:${dhwBoostState?.last_updated || ""}` : "",
       compParts,
     ].join("::");
@@ -117,13 +119,24 @@ export class NibeDebugCard extends HTMLElement {
         } else if (action === "download-logset") {
           downloadLogSetFile(attrs.log_set_content || "");
         } else if (action === "save-baseline") {
+          const nameInput = root.getElementById?.("nd-baseline-name");
+          const name = nameInput?.value?.trim();
           const entityId = el.getAttribute("data-entity");
           if (this._hass) {
-            if (entityId) {
+            if (!name && entityId) {
               this._hass.callService("button", "press", { entity_id: entityId });
             } else {
-              this._hass.callService("nibe_debug", "save_baseline", {});
+              this._hass.callService("nibe_debug", "save_baseline", name ? { name } : {});
             }
+          }
+        } else if (action === "delete-baseline") {
+          const baselineId = el.getAttribute("data-baseline-id");
+          if (this._hass) {
+            this._hass.callService(
+              "nibe_debug",
+              "delete_baseline",
+              baselineId ? { baseline_id: baselineId } : {}
+            );
           }
         } else if (action === "clear-baseline") {
           if (this._hass) {
@@ -181,6 +194,17 @@ export class NibeDebugCard extends HTMLElement {
         }
       });
     });
+
+    const baseSelect = root.getElementById?.("nd-baseline-select");
+    if (baseSelect) {
+      baseSelect.addEventListener("change", () => {
+        if (this._hass && baseSelect.value) {
+          this._hass.callService("nibe_debug", "select_baseline", {
+            baseline_id: baseSelect.value,
+          });
+        }
+      });
+    }
 
     root.querySelectorAll("input.nd-num").forEach((input) => {
       input.addEventListener("change", () => {

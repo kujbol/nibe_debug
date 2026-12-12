@@ -369,3 +369,22 @@ def test_alarm_183_treated_as_defrost_not_hardware_fault():
     assert metrics.mode == "defrost"
     alerts = detect_hardware_faults(snap, metrics, CycleSummary())
     assert alerts == []
+
+
+def test_baseline_outdoor_temp_row_and_weather_match():
+    base = {"id": "s1", "name": "Day 1", "avg_outdoor_c": -0.5, "min_outdoor_c": -3.0, "max_outdoor_c": 2.0, "cop_24h": 3.5}
+    close_cur = {"avg_outdoor_c": 0.5, "min_outdoor_c": -2.0, "max_outdoor_c": 3.0, "cop_24h": 3.8}
+    mod_cur = {"avg_outdoor_c": -4.0, "cop_24h": 3.2}
+    div_cur = {"avg_outdoor_c": -8.0, "cop_24h": 2.9}
+
+    comp_close = compute_baseline_comparison(base, close_cur)
+    assert comp_close["weather_match"] == "close"
+    assert comp_close["outdoor_delta_c"] == 1.0
+    out_m = comp_close["metrics"]["avg_outdoor_c"]
+    assert out_m["delta"] == 1.0
+    assert out_m["improved"] is None
+    assert out_m["pct_change"] is None
+    assert list(comp_close["metrics"].keys())[0] == "avg_outdoor_c"
+
+    assert compute_baseline_comparison(base, mod_cur)["weather_match"] == "moderate"
+    assert compute_baseline_comparison(base, div_cur)["weather_match"] == "divergent"

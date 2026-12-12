@@ -103,6 +103,8 @@ class NibeDiagnosticSummarySensor(_NibeDebugBaseSensor):
             "telemetry_readiness": d.get("telemetry_readiness", {}),
             "optimizer": d.get("optimizer", {}),
             "baseline_snapshot": d.get("baseline_snapshot"),
+            "saved_baselines": d.get("saved_baselines", []),
+            "selected_baseline_id": d.get("selected_baseline_id"),
             "baseline_comparison": d.get("baseline_comparison"),
             "calibration": d.get("calibration", {}),
             "companion_entities": d.get("companion_entities", {}),

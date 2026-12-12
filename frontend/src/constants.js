@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.3.10";
+export const CARD_VERSION = "0.4.0";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -106,15 +106,22 @@ export const I18N = {
       flow_wait: "Flow / Pump waiting",
       hm_check: "NIBE Heat Meter match",
       collecting: "Collecting 24h delta...",
-      save_btn: "Save Baseline (Day 1)",
-      clear_btn: "Reset Baseline",
-      progress_hint: "Run 24h read-only first, then click Save Baseline (or turn on Smart Optimizer to auto-save).",
+      name_placeholder: "Snapshot name (e.g. Curve 3)",
+      save_btn: "Save Snapshot",
+      clear_btn: "Reset All",
+      delete_btn: "Delete",
+      select_label: "Compare with",
+      progress_hint: "Run 24h read-only first, then click Save Snapshot (or turn on Smart Optimizer to auto-save).",
       before: "Baseline",
       after: "Current",
       delta: "Change",
       headline: "Weather-normalized change",
       weather_ctx: "Avg BT1",
+      weather_close: "Similar weather",
+      weather_moderate: "Weather differs",
+      weather_divergent: "Large temp gap",
       metrics: {
+        avg_outdoor_c: "Avg Outdoor BT1 (°C)",
         el_kwh_per_hdd: "El. kWh / HDD",
         cop_24h: "24h COP",
         avg_carnot_efficiency_pct: "Carnot Eff. %",
@@ -216,15 +223,22 @@ export const I18N = {
       flow_wait: "Oczekiwanie na przepływ",
       hm_check: "Zgodność z licznikiem NIBE",
       collecting: "Zbieranie delty 24h...",
-      save_btn: "Zapisz Baseline (Dzień 1)",
-      clear_btn: "Wyczyść Baseline",
-      progress_hint: "Zbierz najpierw 24h bez zmian, potem kliknij Zapisz Baseline (lub włącz Optymalizator, aby zapisał się automatycznie).",
+      name_placeholder: "Nazwa punktu (np. Krzywa 3)",
+      save_btn: "Zapisz punkt",
+      clear_btn: "Wyczyść wszystko",
+      delete_btn: "Usuń",
+      select_label: "Porównaj z",
+      progress_hint: "Zbierz najpierw 24h bez zmian, potem kliknij Zapisz punkt (lub włącz Optymalizator, aby zapisał się automatycznie).",
       before: "Baseline",
       after: "Obecnie",
       delta: "Zmiana",
       headline: "Zmiana skorygowana o pogodę",
       weather_ctx: "Śr. BT1",
+      weather_close: "Zbliżona pogoda",
+      weather_moderate: "Różnica pogody",
+      weather_divergent: "Duża różnica temp.",
       metrics: {
+        avg_outdoor_c: "Śr. temp. zewn. BT1 (°C)",
         el_kwh_per_hdd: "kWh el. / HDD",
         cop_24h: "COP 24h",
         avg_carnot_efficiency_pct: "Sprawność Carnota %",

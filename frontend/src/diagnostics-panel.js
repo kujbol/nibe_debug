@@ -25,6 +25,8 @@ export function renderDiagnosticsPanel({
   const opt = attrs.optimizer || {};
   const cal = attrs.calibration || {};
   const comp = attrs.baseline_comparison || null;
+  const savedBaselines = Array.isArray(attrs.saved_baselines) ? attrs.saved_baselines : [];
+  const selectedBaselineId = attrs.selected_baseline_id || comp?.baseline_id || (savedBaselines[0]?.id ?? "");
 
   const busHealthy = !ready.bus_saturated;
   const logSetCount = ready.log_set_enabled ?? 0;
@@ -41,15 +43,45 @@ export function renderDiagnosticsPanel({
       ? Object.values(comp.metrics)
           .map((m) => {
             const label = val.metrics[m.key] || m.key;
-            const dec = m.key === "starts_24h" ? 0 : m.key.includes("pct") ? 1 : 2;
+            const dec = m.key === "starts_24h" ? 0 : (m.key.includes("pct") || m.key === "avg_outdoor_c") ? 1 : 2;
+            const unit = m.key === "avg_outdoor_c" ? " °C" : "";
             const dStr =
               m.delta == null
                 ? "—"
-                : `${m.delta > 0 ? "+" : ""}${Number(m.delta).toFixed(dec)}${m.pct_change != null ? ` (${m.pct_change > 0 ? "+" : ""}${m.pct_change}%)` : ""}`;
+                : `${m.delta > 0 ? "+" : ""}${Number(m.delta).toFixed(dec)}${unit}${m.pct_change != null ? ` (${m.pct_change > 0 ? "+" : ""}${m.pct_change}%)` : ""}`;
             const cls = m.improved === true ? "delta-good" : m.improved === false ? "delta-bad" : "";
-            return `<tr><td>${escapeHtml(label)}</td><td>${fmtNum(m.baseline, dec)}</td><td>${fmtNum(m.current, dec)}</td><td class="${cls}">${escapeHtml(dStr)}</td></tr>`;
+            return `<tr><td>${escapeHtml(label)}</td><td>${fmtNum(m.baseline, dec, unit.trim())}</td><td>${fmtNum(m.current, dec, unit.trim())}</td><td class="${cls}">${escapeHtml(dStr)}</td></tr>`;
           })
           .join("")
+      : "";
+
+    const rangeTxt = (lo, hi) =>
+      lo != null && hi != null ? ` [${fmtNum(lo, 1)}..${fmtNum(hi, 1)}°C]` : "";
+    const matchBadge =
+      comp?.weather_match === "close"
+        ? `<span class="delta-good">${escapeHtml(val.weather_close)}</span>`
+        : comp?.weather_match === "moderate"
+          ? `<span style="color:var(--nd-amber);font-weight:700;">${escapeHtml(val.weather_moderate)}</span>`
+          : comp?.weather_match === "divergent"
+            ? `<span class="delta-bad">${escapeHtml(val.weather_divergent)}</span>`
+            : "";
+
+    const baselineSelectHtml = savedBaselines.length
+      ? `
+        <div class="baseline-bar">
+          <span style="font-size:12px;color:var(--nd-muted);">${escapeHtml(val.select_label)}:</span>
+          <select class="nd-select" id="nd-baseline-select">
+            ${savedBaselines
+              .map((b) => {
+                const label = `${b.name || b.id} (${fmtNum(b.avg_outdoor_c, 1, "°C")}, COP ${fmtNum(b.cop_24h, 2)})`;
+                return `<option value="${escapeHtml(b.id)}" ${b.id === selectedBaselineId ? "selected" : ""}>${escapeHtml(label)}</option>`;
+              })
+              .join("")}
+          </select>
+          <button class="nd-btn" data-action="delete-baseline" data-baseline-id="${escapeHtml(selectedBaselineId)}">${escapeHtml(val.delete_btn)}</button>
+          ${savedBaselines.length > 1 ? `<button class="nd-btn" data-action="clear-baseline">${escapeHtml(val.clear_btn)}</button>` : ""}
+        </div>
+      `
       : "";
 
     return `
@@ -62,16 +94,17 @@ export function renderDiagnosticsPanel({
             · <span style="color:${cal.flow_sensor_ok ? "var(--nd-accent)" : "var(--nd-muted)"}">${escapeHtml(cal.flow_sensor_ok ? val.flow_ok : val.flow_wait)}</span>
             <div>${escapeHtml(val.hm_check)}: <strong>${escapeHtml(hmText)}</strong></div>
           </div>
-          <div class="btn-row">
-            <button class="nd-btn primary" data-action="save-baseline" data-entity="${escapeHtml(companions.saveBaselineButton?.entity_id || "")}">${escapeHtml(val.save_btn)}</button>
-            ${comp ? `<button class="nd-btn" data-action="clear-baseline">${escapeHtml(val.clear_btn)}</button>` : ""}
-          </div>
         </div>
+        <div class="baseline-bar">
+          <input type="text" id="nd-baseline-name" class="nd-text-input" placeholder="${escapeHtml(val.name_placeholder)}" maxlength="48" />
+          <button class="nd-btn primary" data-action="save-baseline" data-entity="${escapeHtml(companions.saveBaselineButton?.entity_id || "")}">${escapeHtml(val.save_btn)}</button>
+        </div>
+        ${baselineSelectHtml}
         ${
           comp
             ? `
           <div style="font-size:12px;display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:4px;">
-            <span>${escapeHtml(val.weather_ctx)}: ${fmtNum(comp.baseline_outdoor_c, 1, "°C")} (${fmtNum(comp.baseline_sample_hours, 1, "h")}) → ${fmtNum(comp.current_outdoor_c, 1, "°C")} (${fmtNum(comp.current_sample_hours, 1, "h")})</span>
+            <span>${escapeHtml(val.weather_ctx)}: ${fmtNum(comp.baseline_outdoor_c, 1, "°C")}${escapeHtml(rangeTxt(comp.baseline_min_outdoor_c, comp.baseline_max_outdoor_c))} (${fmtNum(comp.baseline_sample_hours, 1, "h")}) → ${fmtNum(comp.current_outdoor_c, 1, "°C")}${escapeHtml(rangeTxt(comp.current_min_outdoor_c, comp.current_max_outdoor_c))} (${fmtNum(comp.current_sample_hours, 1, "h")})${matchBadge ? ` · ${matchBadge}` : ""}</span>
             ${
               comp.headline_savings_pct != null
                 ? `<span>${escapeHtml(val.headline)}: <strong class="${comp.headline_savings_pct >= 0 ? "delta-good" : "delta-bad"}">${comp.headline_savings_pct > 0 ? "-" : "+"}${Math.abs(comp.headline_savings_pct).toFixed(1)}%</strong></span>`
@@ -79,7 +112,7 @@ export function renderDiagnosticsPanel({
             }
           </div>
           <table class="cmp-table">
-            <thead><tr><th></th><th>${escapeHtml(val.before)}</th><th>${escapeHtml(val.after)}</th><th>${escapeHtml(val.delta)}</th></tr></thead>
+            <thead><tr><th></th><th>${escapeHtml(comp.baseline_name || val.before)}</th><th>${escapeHtml(val.after)}</th><th>${escapeHtml(val.delta)}</th></tr></thead>
             <tbody>${compRows}</tbody>
           </table>
         `

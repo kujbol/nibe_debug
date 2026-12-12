@@ -391,3 +391,67 @@ async def test_problem_events_logbook_and_active_problems_sensor(hass):
     assert "Resolved:" in resolved_msg[LOGBOOK_ENTRY_MESSAGE]
 
     assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_named_baselines_and_starts_24h_consistency(hass):
+    nibe_entry = MockConfigEntry(domain="nibe_heatpump", title="VVM320", data={})
+    nibe_entry.add_to_hass(hass)
+
+    reg = er.async_get(hass)
+    s_bt1 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40004", config_entry=nibe_entry)
+    s_bt12 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44058", config_entry=nibe_entry)
+    s_bt3 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44055", config_entry=nibe_entry)
+    s_starts = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44069", config_entry=nibe_entry)
+    s_hz = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-44701", config_entry=nibe_entry)
+    s_prio = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-43086", config_entry=nibe_entry)
+
+    hass.states.async_set(s_bt1.entity_id, "-1.0")
+    hass.states.async_set(s_bt12.entity_id, "33.0")
+    hass.states.async_set(s_bt3.entity_id, "28.0")
+    hass.states.async_set(s_starts.entity_id, "29100")
+    hass.states.async_set(s_hz.entity_id, "40.0")
+    hass.states.async_set(s_prio.entity_id, "Heat")
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="NIBE BA-SVM 10-200",
+        data={CONF_NAME: "NIBE Debug", CONF_AUTO_ENABLE_ENTITIES: False},
+    )
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+
+    coordinator = hass.data[DOMAIN][entry.entry_id]
+    # Simulate 24h hardware counter delta (+12 starts) while software start_events is empty
+    coordinator.energy_snapshots_24h[0]["cpr_starts"] = 29088
+    coordinator.start_events = []
+    await coordinator._async_evaluate_and_publish(run_optimizer=False)
+
+    # Save named Baseline 1 -> starts_24h MUST match hardware starts (12) so delta == 0
+    await hass.services.async_call(DOMAIN, "save_baseline", {"name": "Day 1 Stock"}, blocking=True)
+    await hass.async_block_till_done()
+
+    summary = hass.states.get("sensor.nibe_debug_diagnostic_summary")
+    comp = summary.attributes["baseline_comparison"]
+    assert comp["baseline_name"] == "Day 1 Stock"
+    assert comp["metrics"]["starts_24h"]["baseline"] == 12.0
+    assert comp["metrics"]["starts_24h"]["current"] == 12.0
+    assert comp["metrics"]["starts_24h"]["delta"] == 0.0
+
+    # Save a second named snapshot, switch back to first, then delete second
+    await hass.services.async_call(DOMAIN, "save_baseline", {"name": "Curve 3"}, blocking=True)
+    await hass.async_block_till_done()
+    assert len(coordinator.saved_baselines) == 2
+    first_id = coordinator.saved_baselines[0]["id"]
+    second_id = coordinator.saved_baselines[1]["id"]
+
+    await hass.services.async_call(DOMAIN, "select_baseline", {"baseline_id": first_id}, blocking=True)
+    await hass.async_block_till_done()
+    assert coordinator.selected_baseline_id == first_id
+
+    await hass.services.async_call(DOMAIN, "delete_baseline", {"baseline_id": second_id}, blocking=True)
+    await hass.async_block_till_done()
+    assert len(coordinator.saved_baselines) == 1
+    assert coordinator.saved_baselines[0]["id"] == first_id
+
+    assert await hass.config_entries.async_unload(entry.entry_id)

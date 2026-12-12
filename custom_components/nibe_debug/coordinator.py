@@ -154,6 +154,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.start_events: list[float] = []
         self.run_durations_min: list[float] = []
         self.defrost_events: list[float] = []
+        self.saved_baselines: list[dict[str, Any]] = []
+        self.selected_baseline_id: str | None = None
         self.baseline_snapshot: dict[str, Any] | None = None
         self.problem_history: list[dict[str, Any]] = []
 
@@ -274,17 +276,32 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         if isinstance(stored.get("defrost_events"), list):
             self.defrost_events = [float(x) for x in stored["defrost_events"][-100:]]
 
-        if isinstance(stored.get("baseline_snapshot"), dict):
-            snap_b = stored["baseline_snapshot"]
-            # Auto-heal premature <2h null baseline snapshots from initial install
-            if (
+        def _is_premature_baseline(snap_b: dict[str, Any]) -> bool:
+            return (
                 (snap_b.get("sample_hours") or 0.0) < 2.0
                 and snap_b.get("cop_24h") is None
                 and snap_b.get("el_kwh_per_hdd") is None
-            ):
-                self.baseline_snapshot = None
-            else:
-                self.baseline_snapshot = snap_b
+            )
+
+        if isinstance(stored.get("saved_baselines"), list):
+            self.saved_baselines = [
+                dict(item)
+                for item in stored["saved_baselines"][-20:]
+                if isinstance(item, dict) and not _is_premature_baseline(item)
+            ]
+
+        if isinstance(stored.get("selected_baseline_id"), str):
+            self.selected_baseline_id = stored["selected_baseline_id"]
+
+        if not self.saved_baselines and isinstance(stored.get("baseline_snapshot"), dict):
+            snap_b = dict(stored["baseline_snapshot"])
+            if not _is_premature_baseline(snap_b):
+                snap_b.setdefault("id", "baseline_1")
+                snap_b.setdefault("name", "Day 1 Baseline")
+                self.saved_baselines = [snap_b]
+                self.selected_baseline_id = snap_b["id"]
+
+        self._sync_selected_baseline()
 
         if isinstance(stored.get("problem_history"), list):
             self.problem_history = [
@@ -312,6 +329,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "start_events": self.start_events[-200:],
             "run_durations_min": self.run_durations_min[-100:],
             "defrost_events": self.defrost_events[-100:],
+            "saved_baselines": self.saved_baselines[-20:],
+            "selected_baseline_id": self.selected_baseline_id,
             "baseline_snapshot": self.baseline_snapshot,
             "problem_history": self.problem_history[-PROBLEM_HISTORY_MAX_ITEMS:],
             "settings": self.settings,
@@ -633,6 +652,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             if bt1_vals
             else snap.bt1_outdoor
         )
+        min_outdoor_c = round(min(bt1_vals), 1) if bt1_vals else snap.bt1_outdoor
+        max_outdoor_c = round(max(bt1_vals), 1) if bt1_vals else snap.bt1_outdoor
         carnot_vals = [
             float(p["carnot_pct"])
             for p in recent_hist
@@ -735,6 +756,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "hdd_24h": hdd,
             "el_kwh_per_hdd": el_kwh_per_hdd,
             "avg_outdoor_c": avg_outdoor_c,
+            "min_outdoor_c": min_outdoor_c,
+            "max_outdoor_c": max_outdoor_c,
             "avg_carnot_efficiency_pct": avg_carnot_pct,
             "hw_cpr_starts_24h": hw_cpr_starts_24h,
             "lifetime_cpr_starts": snap.cpr_starts,
@@ -1045,6 +1068,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "log_set_content": generate_log_set_content(model_id=DEFAULT_NIBE_MODEL_ID),
             "history_24h": list(self.history_24h),
             "baseline_snapshot": self.baseline_snapshot,
+            "saved_baselines": list(self.saved_baselines),
+            "selected_baseline_id": self.selected_baseline_id,
             "baseline_comparison": baseline_comparison,
             "calibration": calibration,
             "companion_entities": companions,
@@ -1145,6 +1170,21 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         return {}
 
+    def _sync_selected_baseline(self) -> None:
+        """Ensure baseline_snapshot stays synced with selected_baseline_id."""
+        if not self.saved_baselines:
+            self.selected_baseline_id = None
+            self.baseline_snapshot = None
+            return
+        match = next(
+            (b for b in self.saved_baselines if b.get("id") == self.selected_baseline_id),
+            None,
+        )
+        if match is None:
+            match = self.saved_baselines[0]
+            self.selected_baseline_id = match.get("id")
+        self.baseline_snapshot = match
+
     def _build_current_comparison_summary(
         self,
         energy_24h: dict[str, Any],
@@ -1154,6 +1194,8 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         return {
             "sample_hours": energy_24h.get("sample_hours", 0.0),
             "avg_outdoor_c": energy_24h.get("avg_outdoor_c"),
+            "min_outdoor_c": energy_24h.get("min_outdoor_c"),
+            "max_outdoor_c": energy_24h.get("max_outdoor_c"),
             "el_kwh_per_hdd": energy_24h.get("el_kwh_per_hdd"),
             "cop_24h": energy_24h.get("cop_24h"),
             "avg_carnot_efficiency_pct": energy_24h.get("avg_carnot_efficiency_pct"),
@@ -1164,12 +1206,15 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "starts_24h": cycles.starts_24h,
         }
 
-    async def async_save_baseline(self, trigger: str = "manual") -> dict[str, Any]:
-        """Freeze current 24h metrics as the Day-1 baseline snapshot."""
-        now_ts = dt_util.now().timestamp()
+    async def async_save_baseline(
+        self, trigger: str = "manual", name: str | None = None
+    ) -> dict[str, Any]:
+        """Freeze current 24h metrics as a named baseline snapshot."""
+        dt_now = dt_util.now()
+        now_ts = dt_now.timestamp()
         snap = self._build_snapshot()
         cfg = self._effective_analytics_config()
-        metrics = compute_instant_metrics(snap, dt_util.now(), cfg)
+        metrics = compute_instant_metrics(snap, dt_now, cfg)
         energy_24h = self._compute_energy_24h(now_ts, snap, metrics)
         cycles = evaluate_cycles_and_decay(
             self.history_24h,
@@ -1178,19 +1223,52 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             self.defrost_events,
             now_ts,
         )
+        if energy_24h.get("hw_cpr_starts_24h") is not None:
+            cycles.starts_24h = int(energy_24h["hw_cpr_starts_24h"])
+
         summary = self._build_current_comparison_summary(energy_24h, cycles)
+        snap_id = f"snap_{int(now_ts * 1000)}_{len(self.saved_baselines) + 1}"
+        label = (name or "").strip() or f"Baseline {dt_now.strftime('%d.%m %H:%M')}"
         snapshot = {
             **summary,
-            "captured_at": dt_util.now().isoformat(),
+            "id": snap_id,
+            "name": label,
+            "captured_at": dt_now.isoformat(),
             "trigger": trigger,
         }
-        self.baseline_snapshot = snapshot
+        self.saved_baselines.append(snapshot)
+        self.saved_baselines = self.saved_baselines[-20:]
+        self.selected_baseline_id = snap_id
+        self._sync_selected_baseline()
         await self._async_persist(force=True)
         await self._async_evaluate_and_publish(run_optimizer=False)
         return snapshot
 
+    async def async_select_baseline(self, baseline_id: str) -> bool:
+        """Select one of the saved named baseline snapshots for comparison."""
+        if not any(b.get("id") == baseline_id for b in self.saved_baselines):
+            return False
+        self.selected_baseline_id = baseline_id
+        self._sync_selected_baseline()
+        await self._async_persist(force=True)
+        await self._async_evaluate_and_publish(run_optimizer=False)
+        return True
+
+    async def async_delete_baseline(self, baseline_id: str | None = None) -> None:
+        """Delete a single baseline snapshot by ID, or fall back to clearing selected."""
+        target_id = baseline_id or self.selected_baseline_id
+        if target_id:
+            self.saved_baselines = [
+                b for b in self.saved_baselines if b.get("id") != target_id
+            ]
+        self._sync_selected_baseline()
+        await self._async_persist(force=True)
+        await self._async_evaluate_and_publish(run_optimizer=False)
+
     async def async_clear_baseline(self) -> None:
-        """Clear saved baseline snapshot."""
+        """Clear all saved baseline snapshots."""
+        self.saved_baselines = []
+        self.selected_baseline_id = None
         self.baseline_snapshot = None
         await self._async_persist(force=True)
         await self._async_evaluate_and_publish(run_optimizer=False)
