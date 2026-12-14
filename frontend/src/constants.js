@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.5.2";
+export const CARD_VERSION = "0.5.3";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -104,6 +104,8 @@ export const I18N = {
       expected_range: "Target range",
       comfort_mode: "Comfort Mode (Reg 47041)",
       comfort_short: "Profile",
+      bt6_load: "Bottom (BT6)",
+      normal_range: "Normal",
       mode_label: "Mode",
       mode_heat_pump: "Heat pump",
       mode_high_demand: "High demand (Lux)",
@@ -250,6 +252,8 @@ export const I18N = {
       expected_range: "Zakres trybu",
       comfort_mode: "Tryb komfortu (Reg 47041)",
       comfort_short: "Profil",
+      bt6_load: "Dół zasobnika (BT6)",
+      normal_range: "Normalny",
       mode_label: "Tryb",
       mode_heat_pump: "Pompa ciepła",
       mode_high_demand: "Wysokie zapotrzebowanie (Lux)",

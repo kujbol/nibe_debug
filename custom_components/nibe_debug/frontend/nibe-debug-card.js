@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.5.2";
+var CARD_VERSION = "0.5.3";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -98,6 +98,8 @@ var I18N = {
       expected_range: "Target range",
       comfort_mode: "Comfort Mode (Reg 47041)",
       comfort_short: "Profile",
+      bt6_load: "Bottom (BT6)",
+      normal_range: "Normal",
       mode_label: "Mode",
       mode_heat_pump: "Heat pump",
       mode_high_demand: "High demand (Lux)",
@@ -244,6 +246,8 @@ var I18N = {
       expected_range: "Zakres trybu",
       comfort_mode: "Tryb komfortu (Reg 47041)",
       comfort_short: "Profil",
+      bt6_load: "D\xF3\u0142 zasobnika (BT6)",
+      normal_range: "Normalny",
       mode_label: "Tryb",
       mode_heat_pump: "Pompa ciep\u0142a",
       mode_high_demand: "Wysokie zapotrzebowanie (Lux)",
@@ -414,8 +418,12 @@ function renderDhwMicroDashboard({ attrs, hass, lang, tr, dhwPending = false }) 
   const targetHigh = whAttrs.target_temp_high ?? dhw.target_temp_high ?? null;
   const bt7Temp = live.bt7_hw_top ?? whAttrs.current_temperature ?? dhw.current_temperature ?? null;
   const bt6Temp = live.bt6_hw_load ?? null;
-  const activeTemp = bt6Temp ?? bt7Temp;
+  const dialTemp = bt7Temp ?? bt6Temp;
+  const showBt6Sub = bt7Temp != null && bt6Temp != null && Math.abs(bt7Temp - bt6Temp) >= 1.5;
   const isLuxActive = dhw.kind === "water_heater" ? String(whState?.state || dhw.mode || "").toLowerCase() === "high_demand" : dhw.kind === "select" ? String(comfortMode).toUpperCase() === "LUXURY" : Boolean(dhw.active);
+  const blockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
+  const blockedItems = blockers.filter((b) => b.status === "blocked");
+  const immersionWarn = blockers.find((b) => b.id === "immersion_limit" && b.status === "warning");
   const historyEntity = dhw.bt7_entity_id || tiles.dhw || whEid || "";
   const isHeatingDhw = live.mode === "dhw";
   const scaleMin = 25;
@@ -430,20 +438,25 @@ function renderDhwMicroDashboard({ attrs, hass, lang, tr, dhwPending = false }) 
   const cy = 114;
   const radius = 86;
   const trackD = arcPath(cx, cy, radius, startAngle, startAngle + totalSweep);
+  const luxTarget = immersionWarn ? 55 : 60;
   let activeArcD = "";
-  if (targetLow != null && targetHigh != null) {
+  if (isLuxActive) {
+    const arcStartVal = targetLow != null ? targetLow : targetHigh != null ? targetHigh : scaleMin;
+    const a1 = toAngle(arcStartVal);
+    const a2 = Math.max(a1 + 4, toAngle(luxTarget));
+    activeArcD = arcPath(cx, cy, radius, a1, a2);
+  } else if (targetLow != null && targetHigh != null) {
     const a1 = toAngle(Math.min(targetLow, targetHigh));
     const a2 = Math.max(a1 + 4, toAngle(Math.max(targetLow, targetHigh)));
     activeArcD = arcPath(cx, cy, radius, a1, a2);
-  } else if (activeTemp != null) {
-    activeArcD = arcPath(cx, cy, radius, startAngle, Math.max(startAngle + 4, toAngle(activeTemp)));
+  } else if (dialTemp != null) {
+    activeArcD = arcPath(cx, cy, radius, startAngle, Math.max(startAngle + 4, toAngle(dialTemp)));
   }
-  const knobPos = activeTemp != null ? polar(cx, cy, radius, toAngle(activeTemp)) : null;
+  const knobPos = dialTemp != null ? polar(cx, cy, radius, toAngle(dialTemp)) : null;
   const centerStatus = isLuxActive ? dp.status_lux : isHeatingDhw ? dp.status_heating : dp.status_standby;
-  const rangeStr = targetLow != null && targetHigh != null ? `${fmtNum(targetLow, 0)}\u2013${fmtNum(targetHigh, 0)}` : fmtNum(bt7Temp, 1);
-  const blockers = Array.isArray(dhw.blockers) ? dhw.blockers : [];
-  const blockedItems = blockers.filter((b) => b.status === "blocked");
-  const immersionWarn = blockers.find((b) => b.id === "immersion_limit" && b.status === "warning");
+  const normalRangeStr = targetLow != null && targetHigh != null ? `${fmtNum(targetLow, 0)}\u2013${fmtNum(targetHigh, 0)}` : null;
+  const rangeStr = isLuxActive ? `~${luxTarget}` : normalRangeStr || fmtNum(bt7Temp, 1);
+  const subProfileText = isLuxActive && normalRangeStr ? `${dp.normal_range}: ${normalRangeStr} \xB0C` : comfortMode ? `${dp.comfort_short}: ${comfortMode}` : "";
   let pillClass = "ok";
   let pillText = dp.ready_ok;
   if (blockedItems.length) {
@@ -473,7 +486,8 @@ function renderDhwMicroDashboard({ attrs, hass, lang, tr, dhwPending = false }) 
 
         <div class="dhw-top-temp ${historyAttrs}>
           <div class="kpi-label">${escapeHtml(dp.current_top)}</div>
-          <div class="dhw-top-temp-val">${fmtNum(bt7Temp, 1, " \xB0C")}</div>
+          <div class="dhw-top-temp-val">${fmtNum(bt7Temp, 1, "\xB0C")}</div>
+          ${showBt6Sub ? `<div class="kpi-sub">${escapeHtml(dp.bt6_load)}: ${fmtNum(bt6Temp, 1, "\xB0C")}</div>` : ""}
         </div>
 
         <div class="dhw-dial-wrap">
@@ -485,7 +499,7 @@ function renderDhwMicroDashboard({ attrs, hass, lang, tr, dhwPending = false }) 
           <div class="dhw-dial-center ${historyAttrs}>
             <div class="dhw-dial-status">${escapeHtml(centerStatus)}</div>
             <div class="dhw-dial-range">${escapeHtml(rangeStr)}<span class="kpi-unit">\xB0C</span></div>
-            ${comfortMode ? `<div class="dhw-dial-profile">${escapeHtml(dp.comfort_short)}: ${escapeHtml(comfortMode)}</div>` : ""}
+            ${subProfileText ? `<div class="dhw-dial-profile">${escapeHtml(subProfileText)}</div>` : ""}
           </div>
         </div>
 

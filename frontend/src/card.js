@@ -368,16 +368,15 @@ export class NibeDebugCard extends HTMLElement {
 
     const buildKpiStrip = (compact) => `
       <div class="kpi-grid ${compact ? "compact" : ""}">
-        ${
-          compact
-            ? ""
-            : `
+        ${compact
+        ? ""
+        : `
         <div ${tileAttrs("kpi", "cop_now")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_now)}</div>
           <div class="kpi-val ${(live.cop || 0) >= 3.2 ? "good" : live.cop ? "warn" : ""}">${fmtKpi(live.cop, 2)}</div>
         </div>
         `
-        }
+      }
         <div ${tileAttrs("kpi", "cop_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.cop_24h)}</div>
           <div class="kpi-val ${(e24.cop_24h || 0) >= 3.2 ? "good" : ""}">${fmtKpi(e24.cop_24h, 2)}</div>
@@ -387,20 +386,19 @@ export class NibeDebugCard extends HTMLElement {
           <div class="kpi-label">${escapeHtml(tr.kpi.heating_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.heating_el_kwh, 1, "kWh")}</div>
           ${(e24.heating_th_kwh != null || e24.heating_share_pct != null)
-            ? `<div class="kpi-sub">${e24.heating_share_pct != null ? fmtNum(e24.heating_share_pct, 0, "%") : ""}${e24.heating_th_kwh != null ? ` → ${fmtNum(e24.heating_th_kwh, 1, "kWh th")}` : ""}</div>`
-            : ""}
+        ? `<div class="kpi-sub">${e24.heating_share_pct != null ? fmtNum(e24.heating_share_pct, 0, "%") : ""}${e24.heating_th_kwh != null ? ` → ${fmtNum(e24.heating_th_kwh, 1, "kWh th")}` : ""}</div>`
+        : ""}
         </div>
         <div ${tileAttrs("kpi", "dhw_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.dhw_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.dhw_el_kwh, 1, "kWh")}</div>
           ${(e24.dhw_th_kwh != null || e24.dhw_share_pct != null)
-            ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` → ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>`
-            : ""}
+        ? `<div class="kpi-sub">${e24.dhw_share_pct != null ? fmtNum(e24.dhw_share_pct, 0, "%") : ""}${e24.dhw_th_kwh != null ? ` → ${fmtNum(e24.dhw_th_kwh, 1, "kWh th")}` : ""}</div>`
+        : ""}
         </div>
-        ${
-          compact
-            ? ""
-            : `
+        ${compact
+        ? ""
+        : `
         <div ${tileAttrs("kpi", "immersion_24h")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.immersion_24h)}</div>
           <div class="kpi-val ${(e24.immersion_el_kwh || 0) > 0.2 ? "bad" : "good"}">${fmtKpi(e24.immersion_el_kwh, 2, "kWh")}</div>
@@ -413,18 +411,18 @@ export class NibeDebugCard extends HTMLElement {
           <div class="kpi-label">${escapeHtml(tr.kpi.cost_24h)}</div>
           <div class="kpi-val">${fmtKpi(e24.cost_pln, 2, "PLN")}</div>
           ${(() => {
-            const parts = [];
-            if ((e24.battery_covered_el_kwh || 0) > 0.05) parts.push(`BAT ${fmtNum(e24.battery_covered_el_kwh, 1)}`);
-            if ((e24.pv_covered_el_kwh || 0) > 0.05) parts.push(`PV ${fmtNum(e24.pv_covered_el_kwh, 1)}`);
-            return parts.length ? `<div class="kpi-sub">${escapeHtml(parts.join(" · "))} kWh</div>` : "";
-          })()}
+          const parts = [];
+          if ((e24.battery_covered_el_kwh || 0) > 0.05) parts.push(`BAT ${fmtNum(e24.battery_covered_el_kwh, 1)}`);
+          if ((e24.pv_covered_el_kwh || 0) > 0.05) parts.push(`PV ${fmtNum(e24.pv_covered_el_kwh, 1)}`);
+          return parts.length ? `<div class="kpi-sub">${escapeHtml(parts.join(" · "))} kWh</div>` : "";
+        })()}
         </div>
         <div ${tileAttrs("kpi", "score")}>
           <div class="kpi-label">${escapeHtml(tr.kpi.score)}</div>
           <div class="kpi-val ${(attrs.health_score || 0) >= 85 ? "good" : "warn"}">${attrs.health_score ?? 100}<span class="kpi-unit">%</span></div>
         </div>
         `
-        }
+      }
       </div>
     `;
 
@@ -454,15 +452,13 @@ export class NibeDebugCard extends HTMLElement {
         ${tempStrip}
         ${buildKpiStrip(isCompact)}
 
-        ${
-          isCompact
-            ? `<button class="nd-btn primary full-width" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>`
-            : fullPanel
-        }
+        ${isCompact
+        ? `<button class="nd-btn primary full-width" data-action="open-modal">${escapeHtml(tr.controls.expand)}</button>`
+        : fullPanel
+      }
       </ha-card>
-      ${
-        isCompact && this._modalOpen
-          ? `
+      ${isCompact && this._modalOpen
+        ? `
         <div class="modal-backdrop" data-action="close-modal">
           <div class="modal-card" onclick="event.stopPropagation()">
             <div class="header">
@@ -475,12 +471,11 @@ export class NibeDebugCard extends HTMLElement {
           </div>
         </div>
       `
-          : ""
+        : ""
       }
-      ${
-        this._dhwModalOpen
-          ? renderDhwMicroDashboard({ attrs, hass: this._hass, lang, tr, dhwPending: this._dhwBoostPending })
-          : ""
+      ${this._dhwModalOpen
+        ? renderDhwMicroDashboard({ attrs, hass: this._hass, lang, tr, dhwPending: this._dhwBoostPending })
+        : ""
       }
     `;
 

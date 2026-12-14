@@ -185,7 +185,7 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.ok(html.includes('data-more-info="sensor.nibe_24h_cop"'));
     assert.ok(html.includes('data-more-info="sensor.nibe_24h_estimated_cost"'));
 
-    handlers.click({ stopPropagation: () => {} });
+    handlers.click({ stopPropagation: () => { } });
     assert.strictEqual(dispatched.length, 1);
     assert.strictEqual(dispatched[0].type, "hass-more-info");
     assert.strictEqual(dispatched[0].detail.entityId, "climate.vvm320_climate_system_s1");
@@ -374,17 +374,55 @@ describe("Frontend Card - NibeDebugCard", () => {
     assert.ok(expandedHtml.includes('data-action="dhw-comfort"'));
     assert.ok(expandedHtml.includes('data-more-info="sensor.bt6_hw_load_40014"'));
 
-    handlers.boost({ stopPropagation: () => {} });
+    handlers.boost({ stopPropagation: () => { } });
     assert.strictEqual(serviceCalls.length, 1);
     assert.strictEqual(serviceCalls[0].domain, "water_heater");
     assert.strictEqual(serviceCalls[0].service, "set_operation_mode");
     assert.strictEqual(serviceCalls[0].data.operation_mode, "high_demand");
     assert.ok(card.shadowRoot.innerHTML.includes("Wysyłanie do NIBE..."));
 
-    handlers.comfort({ stopPropagation: () => {} });
+    handlers.comfort({ stopPropagation: () => { } });
     assert.strictEqual(serviceCalls.length, 2);
     assert.strictEqual(serviceCalls[1].domain, "select");
     assert.strictEqual(serviceCalls[1].service, "select_option");
     assert.strictEqual(serviceCalls[1].data.option, "LUXURY");
+
+    // Verify stratified BT6 (17.4 °C) does not pull BT7 (40.4 °C) dot to bottom-left,
+    // and active Temporary Lux shows ~55 °C target instead of stale 39–43 °C.
+    card.setConfig({ layout: "compact" });
+    card._dhwModalOpen = true;
+    const prevHass = card._hass;
+    card.hass = {
+      ...prevHass,
+      states: {
+        ...prevHass.states,
+        "water_heater.kotlownia_vvm320_hot_water": {
+          entity_id: "water_heater.kotlownia_vvm320_hot_water",
+          state: "high_demand",
+          last_updated: "2026-12-14T21:10:00Z",
+          attributes: {
+            operation_list: ["high_demand", "heat_pump"],
+            target_temp_low: 39.0,
+            target_temp_high: 43.0,
+            current_temperature: 40.4,
+          },
+        },
+        "sensor.nibe_diagnostic_summary": {
+          entity_id: "sensor.nibe_diagnostic_summary",
+          state: "optimal",
+          attributes: {
+            ...prevHass.states["sensor.nibe_diagnostic_summary"].attributes,
+            live: { mode: "dhw", bt7_hw_top: 40.4, bt6_hw_load: 17.4 },
+          },
+        },
+      },
+    };
+    const luxHtml = card.shadowRoot.innerHTML;
+    assert.ok(luxHtml.includes("Dół zasobnika (BT6): 17.4 °C"));
+    assert.ok(luxHtml.includes("~55"));
+    assert.ok(luxHtml.includes("Normalny: 39–43 °C"));
+    const circleMatch = luxHtml.match(/<circle cx="([\d.]+)" cy="([\d.]+)"/);
+    assert.ok(circleMatch, "Expected dial marker circle");
+    assert.ok(Number(circleMatch[2]) < 80, `Expected BT7=40.4 °C knob near upper arc (cy=${circleMatch[2]}), not bottom-left`);
   });
 });
