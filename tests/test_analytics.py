@@ -7,6 +7,7 @@ from custom_components.nibe_debug.analytics import (
     CycleSummary,
     EnergyAccumulators,
     TelemetrySnapshot,
+    classify_anode_status,
     classify_g12w_slot,
     compute_baseline_comparison,
     compute_health_score,
@@ -421,3 +422,32 @@ def test_baseline_outdoor_temp_row_and_weather_match():
 
     assert compute_baseline_comparison(base, mod_cur)["weather_match"] == "moderate"
     assert compute_baseline_comparison(base, div_cur)["weather_match"] == "divergent"
+
+
+def test_anode_status_classification_and_fault_alert():
+    # No reg 40074 and no Alarm 166 -> transparent no_telemetry
+    info_none = classify_anode_status(None, 0)
+    assert info_none["status"] == "no_telemetry"
+    assert info_none["alarm_166_active"] is False
+
+    # Text OK
+    assert classify_anode_status("OK", 0)["status"] == "ok"
+
+    # Numeric raw value -> reported transparently without guessing 0/1 polarity
+    info_num = classify_anode_status("1", 0)
+    assert info_num["status"] == "reported"
+    assert info_num["raw_value"] == "1"
+
+    # Explicit fault text on 40074 triggers hardware fault alert
+    snap_fault = TelemetrySnapshot(anode_status="ALARM", alarm=0)
+    m = compute_instant_metrics(snap_fault, datetime(2026, 12, 20, 12, 0))
+    alerts_fault = detect_hardware_faults(snap_fault, m, CycleSummary())
+    assert any(a["id"] == "anode_aa8_fault" and a["register"] == 40074 for a in alerts_fault)
+
+    # Alarm 166 triggers fault classification and uses alarm_45001_166 (no duplicate alert)
+    snap_166 = TelemetrySnapshot(anode_status=None, alarm=166)
+    assert classify_anode_status(None, 166)["alarm_166_active"] is True
+    alerts_166 = detect_hardware_faults(snap_166, m, CycleSummary())
+    ids_166 = [a["id"] for a in alerts_166]
+    assert "alarm_45001_166" in ids_166
+    assert "anode_aa8_fault" not in ids_166

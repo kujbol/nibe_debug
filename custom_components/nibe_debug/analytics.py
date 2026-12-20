@@ -65,6 +65,7 @@ class TelemetrySnapshot:
     stop_temp_additive: float | None = None
     room_temp: float | None = None
     target_room_temp: float | None = None
+    anode_status: str | None = None
     external_power_kw: float | None = None
     pv_power_kw: float | None = None
     battery_soc: float | None = None
@@ -932,6 +933,67 @@ def generate_recommendations(
     return recs
 
 
+def classify_anode_status(
+    anode_raw: str | None,
+    alarm: int | None,
+) -> dict[str, Any]:
+    """Classify AA8 / FR1 titanium anode health from reg 40074 and Alarm 166."""
+    alarm_166_active = alarm is not None and int(alarm) == 166
+    raw_clean = str(anode_raw).strip() if anode_raw is not None else ""
+    if raw_clean.lower() in ("unknown", "unavailable", "none", ""):
+        raw_clean = ""
+
+    if alarm_166_active:
+        return {
+            "status": "fault",
+            "raw_value": raw_clean or None,
+            "register": 40074,
+            "alarm_166_active": True,
+            "detail_en": "Active NIBE Alarm 166 (Electrical anode / AA8 board fault). Check AA8 LED and wiring.",
+            "detail_pl": "Aktywny alarm NIBE 166 (błąd anody elektrycznej / płytki AA8). Sprawdź diodę LED na AA8 i przewody.",
+        }
+
+    if raw_clean:
+        low = raw_clean.lower()
+        fault_tokens = ("fault", "error", "alarm", "fail", "broken", "short", "open", "incorrect", "bad")
+        ok_tokens = ("ok", "normal", "good", "active", "on")
+        if any(tok in low for tok in fault_tokens):
+            return {
+                "status": "fault",
+                "raw_value": raw_clean,
+                "register": 40074,
+                "alarm_166_active": False,
+                "detail_en": f"Register 40074 reports '{raw_clean}'. Inspect AA8 LED and anode wiring.",
+                "detail_pl": f"Rejestr 40074 zgłasza „{raw_clean}”. Sprawdź diodę LED na płytce AA8 i okablowanie anody.",
+            }
+        if any(tok in low for tok in ok_tokens):
+            return {
+                "status": "ok",
+                "raw_value": raw_clean,
+                "register": 40074,
+                "alarm_166_active": False,
+                "detail_en": f"Register 40074 reports '{raw_clean}'. Titanium anode protection OK.",
+                "detail_pl": f"Rejestr 40074 zgłasza „{raw_clean}”. Ochrona anody tytanowej OK.",
+            }
+        return {
+            "status": "reported",
+            "raw_value": raw_clean,
+            "register": 40074,
+            "alarm_166_active": False,
+            "detail_en": f"Register 40074 raw value: {raw_clean}. Cross-check AA8 LED (green = OK) to confirm meaning.",
+            "detail_pl": f"Surowa wartość rejestru 40074: {raw_clean}. Potwierdź diodą LED na AA8 (zielona = OK).",
+        }
+
+    return {
+        "status": "no_telemetry",
+        "raw_value": None,
+        "register": 40074,
+        "alarm_166_active": False,
+        "detail_en": "No Alarm 166 active; register 40074 not enabled or not populated by firmware. Check AA8 LED physically.",
+        "detail_pl": "Brak alarmu 166; rejestr 40074 nie jest włączony lub nie jest udostępniany przez firmware. Sprawdź diodę LED na AA8.",
+    }
+
+
 def detect_hardware_faults(
     snap: TelemetrySnapshot,
     metrics: InstantMetrics,
@@ -1060,6 +1122,20 @@ def detect_hardware_faults(
             "title_pl": f"Wysoka temperatura falownika jednostki zewnętrznej ({snap.inverter_temp:.1f}°C)",
             "detail_en": "Ensure outdoor unit rear/fan grille is unobstructed and clean.",
             "detail_pl": "Upewnij się, że wymiennik i chłodzenie falownika na zewnątrz nie są zasłonięte.",
+        })
+
+    # 8. Titanium anode / AA8 board fault from register 40074 (Alarm 166 already covered by loop #1)
+    if (snap.alarm is None or int(snap.alarm) != 166) and classify_anode_status(
+        snap.anode_status, snap.alarm
+    )["status"] == "fault":
+        alerts.append({
+            "id": "anode_aa8_fault",
+            "severity": "critical",
+            "register": 40074,
+            "title_en": f"Titanium anode / AA8 fault ({snap.anode_status})",
+            "title_pl": f"Błąd anody tytanowej / AA8 ({snap.anode_status})",
+            "detail_en": "Register 40074 reports an anode fault. Check AA8 potentiostat board LED and tank ground wiring.",
+            "detail_pl": "Rejestr 40074 zgłasza błąd anody. Sprawdź diodę LED na płytce AA8 i połączenie masowe zasobnika.",
         })
 
     return alerts

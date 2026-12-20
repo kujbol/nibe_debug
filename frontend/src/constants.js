@@ -2,7 +2,7 @@
  * Constants, icons, and bilingual i18n dictionary (EN / PL) for NIBE Debug Card.
  */
 
-export const CARD_VERSION = "0.5.3";
+export const CARD_VERSION = "0.5.4";
 
 export const PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 
@@ -85,6 +85,14 @@ export const I18N = {
       g12w_cheap: "G12w Off-Peak Share",
       cost_th: "Thermal Cost",
       hdd_sig: "Thermal / HDD",
+      anode: "Titanium Anode (AA8)",
+    },
+    anode_states: {
+      ok: "OK",
+      fault: "FAULT!",
+      reported: "Raw",
+      no_telemetry: "No 40074",
+      no_alarm_166: "No Alarm 166",
     },
     controls: {
       master: "Smart Optimizer (Writes to NIBE)",
@@ -233,6 +241,14 @@ export const I18N = {
       g12w_cheap: "Udział taryfy taniej",
       cost_th: "Koszt 1 kWh ciepła",
       hdd_sig: "Ciepło / HDD",
+      anode: "Anoda tytanowa (AA8)",
+    },
+    anode_states: {
+      ok: "OK",
+      fault: "BŁĄD!",
+      reported: "Surowa",
+      no_telemetry: "Brak 40074",
+      no_alarm_166: "Brak alarmu 166",
     },
     controls: {
       master: "Inteligentny optymalizator (zapis NIBE)",

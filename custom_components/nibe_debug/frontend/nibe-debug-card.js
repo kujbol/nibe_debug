@@ -1,5 +1,5 @@
 // frontend/src/constants.js
-var CARD_VERSION = "0.5.3";
+var CARD_VERSION = "0.5.4";
 var PUMP_ICON = `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="2" width="18" height="20" rx="3"/><circle cx="12" cy="14" r="5"/><path d="M12 9v5l3 2"/><path d="M8 5h8"/></svg>`;
 var MODE_COLORS = {
   space_heating: "#3b82f6",
@@ -78,7 +78,15 @@ var I18N = {
       dhw_decay: "DHW Decay Rate",
       g12w_cheap: "G12w Off-Peak Share",
       cost_th: "Thermal Cost",
-      hdd_sig: "Thermal / HDD"
+      hdd_sig: "Thermal / HDD",
+      anode: "Titanium Anode (AA8)"
+    },
+    anode_states: {
+      ok: "OK",
+      fault: "FAULT!",
+      reported: "Raw",
+      no_telemetry: "No 40074",
+      no_alarm_166: "No Alarm 166"
     },
     controls: {
       master: "Smart Optimizer (Writes to NIBE)",
@@ -226,7 +234,15 @@ var I18N = {
       dhw_decay: "Stygni\u0119cie CWU",
       g12w_cheap: "Udzia\u0142 taryfy taniej",
       cost_th: "Koszt 1 kWh ciep\u0142a",
-      hdd_sig: "Ciep\u0142o / HDD"
+      hdd_sig: "Ciep\u0142o / HDD",
+      anode: "Anoda tytanowa (AA8)"
+    },
+    anode_states: {
+      ok: "OK",
+      fault: "B\u0141\u0104D!",
+      reported: "Surowa",
+      no_telemetry: "Brak 40074",
+      no_alarm_166: "Brak alarmu 166"
     },
     controls: {
       master: "Inteligentny optymalizator (zapis NIBE)",
@@ -935,6 +951,16 @@ function renderDiagnosticsPanel({
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.dhw_decay)}</div><div class="kpi-val">${fmtNum(extra.dhw_decay_c_per_h, 2, "\xB0C/h")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.g12w_cheap)}</div><div class="kpi-val">${fmtNum(extra.cheap_share_pct, 1, "%")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.cost_th)}</div><div class="kpi-val">${fmtNum(extra.cost_per_kwh_th, 2, "PLN")}</div></div>
+      ${(() => {
+    const anode = attrs.anode || {};
+    const aStatus = anode.status || "no_telemetry";
+    const aEid = (attrs.tile_entities || {}).anode || anode.source_entity_id || "";
+    const aCls = aStatus === "ok" ? "good" : aStatus === "fault" ? "bad" : "";
+    const aStates = tr.anode_states || {};
+    const aVal = aStatus === "reported" && anode.raw_value != null ? String(anode.raw_value) : aStates[aStatus] || aStatus;
+    const aSub = anode.raw_value != null ? `Reg 40074: ${anode.raw_value}` : anode.alarm_166_active ? "Alarm 166!" : aStates.no_alarm_166 || "No Alarm 166";
+    return `<div class="kpi${aEid ? " clickable" : ""}"${aEid ? ` data-more-info="${escapeHtml(aEid)}"` : ""}><div class="kpi-label">${escapeHtml(tr.metrics.anode || "Titanium Anode (AA8)")}</div><div class="kpi-val ${aCls}">${escapeHtml(aVal)}</div><div class="kpi-sub">${escapeHtml(aSub)}</div></div>`;
+  })()}
     </div>
 
     ${dhwBlockers.length || dhw.target_temp_low != null ? (() => {
@@ -972,11 +998,24 @@ function renderDiagnosticsPanel({
                     </div>
                   </div>
                 ` : "";
+    const anode = attrs.anode || {};
+    const anodeDot = anode.status === "ok" ? "ok" : anode.status === "fault" ? "blocked" : "warning";
+    const anodeDetail = lang === "pl" ? anode.detail_pl || anode.detail_en : anode.detail_en;
+    const anodeRowHtml = anode.status ? `
+                <div class="blocker-row">
+                  <span class="blocker-dot ${anodeDot}"></span>
+                  <div class="blocker-text">
+                    <div class="blocker-title">${escapeHtml(tr.metrics.anode || "Titanium Anode (AA8)")} (Reg 40074)</div>
+                    <div class="blocker-detail">${escapeHtml(anodeDetail || "")}</div>
+                  </div>
+                </div>
+              ` : "";
+    const allDhwRowsHtml = `${anodeRowHtml}${blockersHtml}`;
     return `
               <div class="section-title">${escapeHtml(dp.debug_section_title || "Hot Water (DHW) Tank Diagnostics")}</div>
               ${renderDhwTankChart(attrs.history_24h, dhw.target_temp_low, dhw.target_temp_high, tr)}
               ${comfortPillsHtml}
-              ${blockersHtml ? `<div class="chart-box blocker-list">${blockersHtml}</div>` : ""}
+              ${allDhwRowsHtml ? `<div class="chart-box blocker-list">${allDhwRowsHtml}</div>` : ""}
               ${historyButtons ? `<div class="btn-row" style="margin-bottom:14px;">${historyButtons}</div>` : ""}
             `;
   })() : ""}

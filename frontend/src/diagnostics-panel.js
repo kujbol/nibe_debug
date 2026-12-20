@@ -256,6 +256,22 @@ export function renderDiagnosticsPanel({
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.dhw_decay)}</div><div class="kpi-val">${fmtNum(extra.dhw_decay_c_per_h, 2, "°C/h")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.g12w_cheap)}</div><div class="kpi-val">${fmtNum(extra.cheap_share_pct, 1, "%")}</div></div>
       <div class="kpi"><div class="kpi-label">${escapeHtml(tr.metrics.cost_th)}</div><div class="kpi-val">${fmtNum(extra.cost_per_kwh_th, 2, "PLN")}</div></div>
+      ${(() => {
+        const anode = attrs.anode || {};
+        const aStatus = anode.status || "no_telemetry";
+        const aEid = (attrs.tile_entities || {}).anode || anode.source_entity_id || "";
+        const aCls = aStatus === "ok" ? "good" : aStatus === "fault" ? "bad" : "";
+        const aStates = tr.anode_states || {};
+        const aVal = aStatus === "reported" && anode.raw_value != null
+          ? String(anode.raw_value)
+          : aStates[aStatus] || aStatus;
+        const aSub = anode.raw_value != null
+          ? `Reg 40074: ${anode.raw_value}`
+          : anode.alarm_166_active
+            ? "Alarm 166!"
+            : aStates.no_alarm_166 || "No Alarm 166";
+        return `<div class="kpi${aEid ? " clickable" : ""}"${aEid ? ` data-more-info="${escapeHtml(aEid)}"` : ""}><div class="kpi-label">${escapeHtml(tr.metrics.anode || "Titanium Anode (AA8)")}</div><div class="kpi-val ${aCls}">${escapeHtml(aVal)}</div><div class="kpi-sub">${escapeHtml(aSub)}</div></div>`;
+      })()}
     </div>
 
     ${
@@ -312,11 +328,28 @@ export function renderDiagnosticsPanel({
                 `
                 : "";
 
+            const anode = attrs.anode || {};
+            const anodeDot = anode.status === "ok" ? "ok" : anode.status === "fault" ? "blocked" : "warning";
+            const anodeDetail = lang === "pl" ? anode.detail_pl || anode.detail_en : anode.detail_en;
+            const anodeRowHtml = anode.status
+              ? `
+                <div class="blocker-row">
+                  <span class="blocker-dot ${anodeDot}"></span>
+                  <div class="blocker-text">
+                    <div class="blocker-title">${escapeHtml(tr.metrics.anode || "Titanium Anode (AA8)")} (Reg 40074)</div>
+                    <div class="blocker-detail">${escapeHtml(anodeDetail || "")}</div>
+                  </div>
+                </div>
+              `
+              : "";
+
+            const allDhwRowsHtml = `${anodeRowHtml}${blockersHtml}`;
+
             return `
               <div class="section-title">${escapeHtml(dp.debug_section_title || "Hot Water (DHW) Tank Diagnostics")}</div>
               ${renderDhwTankChart(attrs.history_24h, dhw.target_temp_low, dhw.target_temp_high, tr)}
               ${comfortPillsHtml}
-              ${blockersHtml ? `<div class="chart-box blocker-list">${blockersHtml}</div>` : ""}
+              ${allDhwRowsHtml ? `<div class="chart-box blocker-list">${allDhwRowsHtml}</div>` : ""}
               ${historyButtons ? `<div class="btn-row" style="margin-bottom:14px;">${historyButtons}</div>` : ""}
             `;
           })()

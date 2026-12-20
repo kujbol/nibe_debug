@@ -45,6 +45,7 @@ async def async_setup_entry(
             NibeBaselineSavingsSensor(coordinator),
             NibeActiveProblemsSensor(coordinator),
             NibeCost24hSensor(coordinator),
+            NibeAnodeStatusSensor(coordinator),
         ]
     )
 
@@ -110,6 +111,7 @@ class NibeDiagnosticSummarySensor(_NibeDebugBaseSensor):
             "companion_entities": d.get("companion_entities", {}),
             "tile_entities": d.get("tile_entities", {}),
             "dhw_boost": d.get("dhw_boost", {}),
+            "anode": d.get("anode", {}),
             "log_set_content": d.get("log_set_content", ""),
             "history_24h": d.get("history_24h", []),
             "extra_metrics": {
@@ -518,4 +520,37 @@ class NibeCost24hSensor(_NibeDebugBaseSensor):
             "battery_covered_el_kwh": e24.get("battery_covered_el_kwh"),
             "pv_covered_el_kwh": e24.get("pv_covered_el_kwh"),
             "battery_avg_price_pln": e24.get("battery_avg_price_pln"),
+        }
+
+
+class NibeAnodeStatusSensor(_NibeDebugBaseSensor):
+    """AA8 / FR1 titanium anode health status sensor (reg 40074 + Alarm 166)."""
+
+    _attr_translation_key = "anode_status"
+
+    def __init__(self, coordinator: NibeDebugCoordinator) -> None:
+        super().__init__(coordinator, "anode_status")
+        self._attr_name = "Titanium Anode (AA8)"
+
+    @property
+    def icon(self) -> str:
+        status = self._d.get("anode", {}).get("status")
+        if status == "fault":
+            return "mdi:water-alert"
+        return "mdi:water-check"
+
+    @property
+    def native_value(self) -> str:
+        return str(self._d.get("anode", {}).get("status", "no_telemetry"))
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        anode = self._d.get("anode", {})
+        return {
+            "raw_value": anode.get("raw_value"),
+            "register": anode.get("register", 40074),
+            "alarm_166_active": bool(anode.get("alarm_166_active", False)),
+            "source_entity_id": anode.get("source_entity_id"),
+            "detail_en": anode.get("detail_en"),
+            "detail_pl": anode.get("detail_pl"),
         }

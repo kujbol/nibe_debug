@@ -464,12 +464,14 @@ async def test_dhw_boost_and_blocker_diagnostics(hass):
     reg = er.async_get(hass)
     s_bt7 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40013", config_entry=nibe_entry)
     s_bt6 = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40014", config_entry=nibe_entry)
+    s_anode = reg.async_get_or_create("sensor", "nibe_heatpump", f"{nibe_entry.entry_id}-40074", config_entry=nibe_entry)
     n_add = reg.async_get_or_create("number", "nibe_heatpump", f"{nibe_entry.entry_id}-47212", config_entry=nibe_entry)
     sel_comf = reg.async_get_or_create("select", "nibe_heatpump", f"{nibe_entry.entry_id}-47041", config_entry=nibe_entry)
     wh = reg.async_get_or_create("water_heater", "nibe_heatpump", f"{nibe_entry.entry_id}-hot_water", config_entry=nibe_entry)
 
     hass.states.async_set(s_bt7.entity_id, "43.7")
     hass.states.async_set(s_bt6.entity_id, "43.5")
+    hass.states.async_set(s_anode.entity_id, "OK")
     hass.states.async_set(n_add.entity_id, "0.0")
     hass.states.async_set(
         sel_comf.entity_id,
@@ -511,5 +513,11 @@ async def test_dhw_boost_and_blocker_diagnostics(hass):
     assert by_id["immersion_limit"]["status"] == "warning"
     assert by_id["optimizer_rule"]["status"] == "ok"
     assert by_id["alarms"]["status"] == "ok"
+
+    anode_state = hass.states.get("sensor.nibe_debug_titanium_anode_aa8")
+    assert anode_state is not None
+    assert anode_state.state == "ok"
+    assert anode_state.attributes["raw_value"] == "OK"
+    assert anode_state.attributes["source_entity_id"] == s_anode.entity_id
 
     assert await hass.config_entries.async_unload(entry.entry_id)

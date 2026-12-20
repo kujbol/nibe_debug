@@ -135,6 +135,7 @@ LOG_SET_REGISTERS: tuple[NibeRegisterSpec, ...] = (
 TIER2_REGISTERS: tuple[NibeRegisterSpec, ...] = (
     NibeRegisterSpec(44978, "EB101-EP14 Inverter Temperature", "°C", "s16", 10, "inverter_temp", 2),
     NibeRegisterSpec(40072, "BF1 EP14 Flow", "l/m", "s16", 10, "bf1_flow", 2),
+    NibeRegisterSpec(40074, "EB100-FR1 Anode Status", None, "s16", 1, "anode_status", 2),
     NibeRegisterSpec(42395, "EB101-EP14 Heat Meter - Heat Cpr and Add", "kWh", "u32", 10, "hm_heat_total", 2),
     NibeRegisterSpec(42393, "EB101-EP14 Heat Meter - HW Cpr and Add", "kWh", "u32", 10, "hm_hw_total", 2),
     NibeRegisterSpec(42439, "Heat Meter - Heat Cpr and Add - Total system", "kWh", "u32", 10, "hm_sys_heat_total", 2),
@@ -163,6 +164,7 @@ NIBE_ALARM_DESCRIPTIONS: dict[int, tuple[str, str]] = {
     51: ("Outdoor sensor BT1/BT28 fault", "Błąd czujnika zewnętrznego BT1/BT28"),
     162: ("High condenser out temperature (BT12)", "Za wysoka temperatura na wyjściu skraplacza (BT12)"),
     163: ("High condenser return temperature (BT3)", "Za wysoka temperatura powrotu skraplacza (BT3)"),
+    166: ("Titanium anode / AA8 board fault (FR1)", "Błąd anody tytanowej / płytki AA8 (FR1)"),
     181: ("Communication lost with accessory / MODBUS40 / NibeGW", "Utrata komunikacji z akcesorium / MODBUS40 / NibeGW"),
     183: ("Defrosting in progress (informational)", "Trwa odszranianie jednostki zewnętrznej (informacja)"),
     220: ("Low flow / Flow sensor BF1 fault", "Zbyt niski przepływ lub błąd przepływomierza BF1"),

@@ -26,6 +26,7 @@ from .analytics import (
     EnergyAccumulators,
     InstantMetrics,
     TelemetrySnapshot,
+    classify_anode_status,
     classify_g12w_slot,
     compute_baseline_comparison,
     compute_health_score,
@@ -487,6 +488,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             stop_temp_additive=self._read_reg_float(47376),
             room_temp=room_temp,
             target_room_temp=target_room_temp,
+            anode_status=self._read_reg_str(40074),
             external_power_kw=external_power_kw,
             pv_power_kw=pv_power_kw,
             battery_soc=battery_soc,
@@ -1051,6 +1053,9 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         await self._async_persist(force=False)
         companions = self._resolve_companion_entities()
+        anode_info = classify_anode_status(snap.anode_status, snap.alarm)
+        if self._discovery and (anode_ent := self._discovery.by_register.get(40074)) and not anode_ent.disabled:
+            anode_info["source_entity_id"] = anode_ent.entity_id
 
         payload = {
             "status": status_key,
@@ -1083,6 +1088,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "companion_entities": companions,
             "tile_entities": self._resolve_tile_entities(companions),
             "dhw_boost": self._resolve_dhw_boost(snap, metrics),
+            "anode": anode_info,
             "optimizer": {
                 **self.settings,
                 "last_action": self._last_optimizer_action,
@@ -1132,6 +1138,7 @@ class NibeDebugCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             "delta_t": companions.get("delta_t"),
             "cost_24h": companions.get("cost_24h"),
             "score": companions.get("efficiency_score"),
+            "anode": companions.get("anode_status"),
         }
         return {k: str(v) for k, v in raw.items() if v}
 
